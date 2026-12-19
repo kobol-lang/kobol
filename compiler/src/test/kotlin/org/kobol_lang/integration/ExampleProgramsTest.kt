@@ -26,23 +26,12 @@ class ExampleProgramsTest {
     // Helpers
     // -------------------------------------------------------------------------
 
-    /** Walk up from the working directory until the repo root (settings.gradle.kts) is found. */
-    private fun repoRoot(): File {
-        var dir: File? = File("").absoluteFile
-        while (dir != null) {
-            if (File(dir, "settings.gradle.kts").exists()) return dir
-            dir = dir.parentFile
-        }
-        error("Could not locate repo root (settings.gradle.kts) from ${File("").absolutePath}")
-    }
-
     private fun exampleFile(name: String): File {
-        val f = File(
-            repoRoot().parentFile,
-            "kobol-tutorial/java-21/examples/$name",
-        )
-        assertTrue(f.exists(), "Example source not found: ${f.absolutePath}")
-        return f
+        val resource = javaClass.classLoader.getResource("examples/$name")
+            ?: error("Example test resource not found: examples/$name")
+        val target = File(outDir, name)
+        File(resource.toURI()).copyTo(target, overwrite = true)
+        return target
     }
 
     private fun className(programFileName: String): String =
