@@ -372,9 +372,9 @@ def dedupe_edges(edges: list[dict]) -> list[dict]:
 
 # ── Module base packages (used to derive layer names) ───────────────────────
 MODULE_BASE_PKG: dict[str, str] = {
-    "compiler": "dev.kobol",
-    "runtime":  "dev.kobol.runtime",
-    "stdlib":   "dev.kobol.stdlib",
+    "compiler": "org.kobol_lang",
+    "runtime":  "org.kobol_lang.runtime",
+    "stdlib":   "org.kobol_lang.stdlib",
 }
 
 # Modules with more nodes than this threshold get split into per-layer files
@@ -384,9 +384,9 @@ SPLIT_THRESHOLD = 300
 def layer_of(node: dict) -> str:
     """Return the full dotted sub-path layer name for a node within its module.
 
-    dev.kobol.parser     → 'parser'
-    dev.kobol.parser.ast → 'parser.ast'
-    dev.kobol            → 'root'
+    org.kobol_lang.parser     → 'parser'
+    org.kobol_lang.parser.ast → 'parser.ast'
+    org.kobol_lang            → 'root'
     """
     mod  = node["module"]
     pkg  = node.get("package", "")

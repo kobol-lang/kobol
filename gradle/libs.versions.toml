@@ -11,6 +11,13 @@ javalin       = "7.3.0"
 mongodb       = "5.15.0"
 jedis         = "8.1.0"
 junit         = "6.1.3"
+# Java 8 capability modules cannot run JUnit 6 (it needs Java 17), so the
+# Java 8 contract modules pin the last JUnit line that still runs on Java 8.
+junit5        = "5.14.5"
+resilience4j  = "2.4.0"
+nimbus        = "10.9.1"
+nimbus-oauth2 = "11.38.1"
+swagger       = "2.2.56"
 h2            = "2.5.252"
 graalvm-plugin   = "1.1.20"
 plugin-publish   = "2.2.1"
@@ -26,6 +33,17 @@ javalin       = { module = "io.javalin:javalin",           version.ref = "javali
 mongodb       = { module = "org.mongodb:mongodb-driver-sync", version.ref = "mongodb" }
 jedis         = { module = "redis.clients:jedis",          version.ref = "jedis" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
+junit6-bom    = { module = "org.junit:junit-bom", version.ref = "junit" }
+junit5-bom    = { module = "org.junit:junit-bom", version.ref = "junit5" }
+junit5-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
+resilience4j-bom = { module = "io.github.resilience4j:resilience4j-bom", version.ref = "resilience4j" }
+resilience4j-retry = { module = "io.github.resilience4j:resilience4j-retry" }
+resilience4j-circuitbreaker = { module = "io.github.resilience4j:resilience4j-circuitbreaker" }
+resilience4j-bulkhead = { module = "io.github.resilience4j:resilience4j-bulkhead" }
+resilience4j-timelimiter = { module = "io.github.resilience4j:resilience4j-timelimiter" }
+nimbus-jose-jwt = { module = "com.nimbusds:nimbus-jose-jwt", version.ref = "nimbus" }
+nimbus-oauth2-oidc = { module = "com.nimbusds:oauth2-oidc-sdk", version.ref = "nimbus-oauth2" }
+swagger-core-jakarta = { module = "io.swagger.core.v3:swagger-core-jakarta", version.ref = "swagger" }
 # junit-platform-launcher is intentionally omitted — its version is managed by
 # the junit-jupiter BOM; reference it unversioned in build files.
 h2            = { module = "com.h2database:h2",            version.ref = "h2" }

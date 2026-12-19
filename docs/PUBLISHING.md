@@ -1,0 +1,112 @@
+# Maven Central Publishing
+
+Public Maven group IDs use the verified namespace for
+[`kobol-lang.org`](https://kobol-lang.org/):
+
+```text
+org.kobol-lang
+org.kobol-lang.flow
+org.kobol-lang.data
+org.kobol-lang.observe
+org.kobol-lang.rules
+org.kobol-lang.api
+org.kobol-lang.resilience
+```
+
+JVM packages use `org.kobol_lang` because a Java package cannot contain a
+hyphen. The package and group intentionally differ only at the domain label.
+
+`kobolVersion` in each standalone repository's `gradle.properties` is its
+single version source. The release tag must match it exactly. Snapshot tags
+publish to Central Snapshots; stable tags publish to Central releases.
+
+The VS Code extension derives its displayed Maven version from the same
+property. Its npm `package.json` version strips `-SNAPSHOT`, because npm does
+not use Maven snapshot syntax.
+
+## Prerequisites
+
+1. Register `org.kobol-lang` in the Central Portal.
+2. Prove ownership of `kobol-lang.org` with the Portal DNS TXT verification.
+3. Create a Central Portal user token.
+4. Create or import a GPG signing key and publish its public key.
+
+## GitHub Actions secrets
+
+Configure repository secrets:
+
+| Secret | Value |
+|---|---|
+| `MAVEN_CENTRAL_USERNAME` | Central Portal token username |
+| `MAVEN_CENTRAL_PASSWORD` | Central Portal token password |
+| `MAVEN_GPG_PRIVATE_KEY` | ASCII-armored private signing key |
+| `MAVEN_GPG_KEY_ID` | Signing key id |
+| `MAVEN_GPG_PASSPHRASE` | Signing key passphrase, if any |
+
+Do not place these values in source control, Gradle properties, workflow YAML,
+or local log files.
+
+## Release
+
+Push a tag whose version exactly matches `kobolVersion` in `gradle.properties`,
+for example `v0.1.6-SNAPSHOT` during snapshot development or `v0.1.6` for a
+stable release. The workflow rejects a mismatched tag.
+
+`publish-central.yml` then:
+
+1. selects the tag version;
+2. runs the repository tests and bytecode gates;
+3. generates source and Javadoc artifacts;
+4. signs every published artifact;
+5. uploads `-SNAPSHOT` versions to the Central snapshot repository;
+6. uploads stable versions through the Central Portal release path.
+
+Maven Central does not accept `-SNAPSHOT` as a stable release. A
+`v0.1.6-SNAPSHOT` tag publishes a snapshot only.
+
+The Gradle Plugin Portal remains the publication target for the Gradle plugin.
+It is not included in the Kobol Maven Central aggregation.
+
+## Kobol versus Kobol Compact
+
+Maven Central publishes the embeddable Java 21 Kobol artifacts:
+
+```text
+org.kobol-lang:compiler
+org.kobol-lang:runtime
+org.kobol-lang:stdlib
+```
+
+These Maven artifacts support tool integrations and Java/Kotlin embedding. Most
+language users install the CLI instead through GitHub releases, Homebrew,
+Chocolatey, winget, or the local installer.
+
+Kobol Compact is currently an installation distribution, not a Maven Central
+library set. Its Java 8 and Java 17 CLI packages continue through the
+`kobol-compact` release workflow. Its Gradle plugins use Gradle Plugin Portal.
+
+If a future Java library needs to embed a Compact compiler or runtime, add a
+separate reviewed publication design for target-specific artifacts. Do not
+mix `kobol-8`, `kobol-17`, and Java 21 artifacts under one unqualified artifact.
+
+API and resilience artifacts publish from their own repositories:
+
+```text
+kobol-api
+  org.kobol-lang.api:kobol-api-security
+  org.kobol-lang.api:kobol-api-openapi
+
+kobol-resilience
+  org.kobol-lang.resilience:kobol-resilience-core
+  org.kobol-lang.resilience:kobol-resilience4j
+```
+
+## Local bundle proof
+
+```powershell
+.\gradlew.bat nmcpPublishAggregationToMavenLocal `
+  -P "kobolVersion=0.2.0-check" `
+  --no-daemon
+```
+
+This proves POM metadata and bundle contents without contacting Maven Central.

@@ -2,7 +2,7 @@
   "name": "kobol-language-support",
   "displayName": "Kobol Programming Language",
   "description": "Full IDE support for Kobol (.kbl) — syntax highlighting, diagnostics, go-to-definition, hover types, outline, signature help, code actions, inlay hints, folding, and build integration",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "publisher": "kobol-lang",
   "license": "Apache-2.0",
   "icon": "icon.png",

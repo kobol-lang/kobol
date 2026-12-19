@@ -142,7 +142,7 @@
   },
   {
     "comment": "TOML parser reflection on ProjectDescriptor data class",
-    "name": "dev.kobol.project.ProjectDescriptor",
+    "name": "org.kobol_lang.project.ProjectDescriptor",
     "allDeclaredConstructors": true,
     "allDeclaredMethods": true,
     "allDeclaredFields": true

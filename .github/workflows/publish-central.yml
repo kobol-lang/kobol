@@ -1,0 +1,48 @@
+name: Publish Maven Central
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+      MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+      ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.MAVEN_GPG_PRIVATE_KEY }}
+      ORG_GRADLE_PROJECT_signingInMemoryKeyId: ${{ secrets.MAVEN_GPG_KEY_ID }}
+      ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: gradle/actions/wrapper-validation@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - id: version
+        shell: bash
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          FILE_VERSION="$(awk -F= '/^kobolVersion=/{print $2}' gradle.properties)"
+          test "$TAG_VERSION" = "$FILE_VERSION" || {
+            echo "Tag $GITHUB_REF_NAME does not match gradle.properties version $FILE_VERSION" >&2
+            exit 1
+          }
+          echo "value=$FILE_VERSION" >> "$GITHUB_OUTPUT"
+      - run: ./gradlew clean build --console=plain
+      - name: Publish snapshot or release
+        shell: bash
+        run: |
+          VERSION="${{ steps.version.outputs.value }}"
+          if [[ "$VERSION" == *-SNAPSHOT ]]; then
+            ./gradlew publishAggregationToCentralSnapshots --console=plain
+          else
+            ./gradlew publishAggregationToCentralPortal --console=plain
+          fi

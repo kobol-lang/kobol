@@ -1,6 +1,7 @@
 plugins {
     kotlin("jvm")
     application
+    `maven-publish`
     id("org.graalvm.buildtools.native")
 }
 
@@ -27,7 +28,15 @@ dependencies {
 }
 
 application {
-    mainClass.set("dev.kobol.MainKt")
+    mainClass.set("org.kobol_lang.MainKt")
+}
+
+publishing {
+    publications {
+        create<MavenPublication>("mavenJava") {
+            from(components["java"])
+        }
+    }
 }
 
 tasks.test {
@@ -35,9 +44,9 @@ tasks.test {
 }
 
 // ---------------------------------------------------------------------------
-// Version single-sourcing — generate dev.kobol.KobolVersion from the Gradle
+// Version single-sourcing — generate org.kobol_lang.KobolVersion from the Gradle
 // version (root gradle.properties: kobolVersion). No hand-edited version literal
-// in source; dev.kobol.VERSION reads this generated const.
+// in source; org.kobol_lang.VERSION reads this generated const.
 // ---------------------------------------------------------------------------
 val generatedVersionDir = layout.buildDirectory.dir("generated/version/kotlin")
 val generateVersion by tasks.registering {
@@ -46,11 +55,11 @@ val generateVersion by tasks.registering {
     inputs.property("version", versionValue)
     outputs.dir(outDir)
     doLast {
-        val pkg = outDir.get().dir("dev/kobol").asFile
+        val pkg = outDir.get().dir("org/kobol_lang").asFile
         pkg.mkdirs()
         pkg.resolve("KobolVersion.kt").writeText(
             """
-            package dev.kobol
+            package org.kobol_lang
 
             // GENERATED — do not edit. Single source: root gradle.properties (kobolVersion).
             internal const val KOBOL_VERSION: String = "$versionValue"
@@ -65,11 +74,16 @@ kotlin {
 }
 
 tasks.named("compileKotlin") { dependsOn(generateVersion) }
+tasks.withType<org.gradle.jvm.tasks.Jar>()
+    .matching { it.name == "sourcesJar" }
+    .configureEach {
+        dependsOn(generateVersion)
+    }
 
 tasks.jar {
     archiveFileName.set("kobolc.jar")
     manifest {
-        attributes["Main-Class"] = "dev.kobol.MainKt"
+        attributes["Main-Class"] = "org.kobol_lang.MainKt"
     }
     // Fat jar: include all runtime deps
     from(configurations.runtimeClasspath.get().map { if (it.isDirectory) it else zipTree(it) })
@@ -189,7 +203,7 @@ graalvmNative {
     binaries {
         named("main") {
             imageName.set("kobol")
-            mainClass.set("dev.kobol.MainKt")
+            mainClass.set("org.kobol_lang.MainKt")
             // Hard fail if reflection is missing rather than fall back to JVM
             buildArgs.add("--no-fallback")
             buildArgs.add("-H:+ReportExceptionStackTraces")

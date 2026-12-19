@@ -94,6 +94,11 @@ compiler/src/graalvm/agent-output/
 .env
 .env.local
 .env.*.local
+*.p12
+*.pfx
+*.jks
+*private*.asc
+maven-secrets.env
 
 # Compiled Kobol output directories produced by `kobol build` / `kobol run`
 out/
@@ -153,8 +158,11 @@ docs/ANALYSIS.md
 docs/IMPLEMENTATION_PLAN.md
 docs/CHALLENGE_FIX_PLAN.md
 extension/EXTENSION_UPGRADE_PLAN.md
+WORKLOG.md
 TODO.md
-NO-COMMIT.md
+NO-COMMIT*
+**/*_PLAN.md
+**/*PLAN.md
 # OpenCode AI assistant local config + plugins
 .opencode/
 # Claude Code local settings (also in global ignore; repeat for fresh clones)

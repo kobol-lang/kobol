@@ -4,7 +4,7 @@ plugins {
     alias(libs.plugins.plugin.publish)
 }
 
-group = "dev.kobol"
+group = "org.kobol-lang"
 // version inherited from root allprojects { } — single source: gradle.properties (kobolVersion)
 
 gradlePlugin {
@@ -13,8 +13,8 @@ gradlePlugin {
 
     plugins {
         create("kobol") {
-            id                  = "dev.kobol"
-            implementationClass = "dev.kobol.gradle.KobolPlugin"
+            id                  = "org.kobol-lang"
+            implementationClass = "org.kobol_lang.gradle.KobolPlugin"
             displayName         = "Kobol Gradle Plugin"
             description         = "Compiles Kobol (.kbl) source files to JVM bytecode and wires them into the Java build lifecycle."
             tags                = listOf("kobol", "cobol", "jvm", "compiler", "language")
@@ -26,7 +26,7 @@ dependencies {
     // Kobol compiler on the plugin classpath — tasks call KobolCompiler directly.
     // During development we reference the local project; for a Portal release the
     // compiler must be published first and referenced as an external coordinate:
-    //   implementation("dev.kobol:compiler:0.1.0")
+    //   implementation("org.kobol-lang:compiler:0.1.0")
     implementation(project(":compiler"))
 
     testImplementation(gradleTestKit())

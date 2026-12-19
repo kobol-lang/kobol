@@ -362,11 +362,11 @@ from a source state.
 Names are limited to 256 UTF-8 bytes. A flow is limited to 4,096 states and 65,536 transitions.
 The compiler never truncates a value to satisfy these limits.
 
-`DEFINE FLOW` lowers to an immutable `dev.kobol.flow.FlowDefinition` static field. It creates
+`DEFINE FLOW` lowers to an immutable `org.kobol_lang.flow.FlowDefinition` static field. It creates
 no global runtime, hidden singleton, process-wide state machine, or background thread.
 
 Projects that use `DEFINE FLOW` must declare the latest compatible
-`dev.kobol.flow:kobol-flow-core` artifact. `AWAIT future INTO result` is unchanged.
+`org.kobol-lang.flow:kobol-flow-core` artifact. `AWAIT future INTO result` is unchanged.
 
 ### 5.4 Starting and Driving a Flow
 
@@ -393,7 +393,7 @@ send-event = "SEND" "EVENT" expression
 ```
 
 `START FLOW` lowers to `FlowRuntime.start(FlowDefinition)`. The runtime expression must implement
-`dev.kobol.flow.FlowRuntime`. When present, `GIVING` stores that same runtime instance.
+`org.kobol_lang.flow.FlowRuntime`. When present, `GIVING` stores that same runtime instance.
 
 `SEND EVENT` lowers to `FlowRuntime.send(String)`. The event must be `TEXT`. When present,
 `GIVING` must be `BOOLEAN`. An unmatched event returns `FALSE`; it does not reset, stop, or
@@ -460,7 +460,7 @@ The job name selects a procedure in the current program. That procedure must:
 2. Take no parameters.
 3. Return no value.
 
-The runtime expression must implement `dev.kobol.flow.JobRuntime`. The schedule expression
+The runtime expression must implement `org.kobol_lang.flow.JobRuntime`. The schedule expression
 must be `TEXT`; schedule syntax remains adapter-specific.
 
 The compiler creates one immutable static `JobDefinition` per referenced procedure. Its handler
@@ -470,6 +470,108 @@ submissions reuse that definition.
 `START JOB` calls `JobRuntime.submit(JobDefinition)`. `SCHEDULE JOB` calls
 `JobRuntime.schedule(JobDefinition, schedule)`. The compiler does not create a scheduler,
 storage provider, worker, retry policy, or database.
+
+### 5.7 Evaluating a Rule Policy
+
+```kobol
+EVALUATE POLICY "eligibility" VERSION "2"
+  WITH application-facts
+  USING rule-runtime
+  GIVING decision
+```
+
+Grammar:
+
+```ebnf
+evaluate-policy =
+    "EVALUATE" "POLICY" string-literal
+    "VERSION" string-literal
+    "WITH" expression
+    "USING" expression
+    "GIVING" reference ;
+```
+
+The facts expression must have type `org.kobol_lang.rules.Facts`. The runtime expression must
+implement `org.kobol_lang.rules.RuleRuntime`. The `GIVING` target must have type
+`org.kobol_lang.rules.RuleResult`.
+
+The compiler creates `PolicyVersion.of(policyName, policyVersion)` and
+`RuleRequest.of(facts)`. It calls
+`RuleRuntime.evaluate(PolicyVersion, RuleRequest)`.
+The runtime fails with `POLICY_VERSION_MISMATCH` when the loaded policy does not match
+the requested name and version.
+
+Policy and version literals are bounded to 256 UTF-8 bytes each. Values are never
+truncated. Rule facts remain caller-owned and are not retained by the compiler.
+The compiler never exposes Drools, KIE, or DRL source types.
+
+### 5.8 Tracing and Metrics
+
+```kobol
+WITH OPERATION "orders.accept" USING tracer:
+  DISPLAY "accepted"
+END-OPERATION
+
+RECORD METRIC "orders.created" ADD 1
+  USING meter DESCRIPTION "Orders created"
+```
+
+`WITH OPERATION` requires a `org.kobol_lang.observe.Tracer`. It records `OK` on normal
+completion, records and rethrows `RuntimeException` or `Error`, and always calls
+`Span.end()`. The block cannot contain `RETURN`, `RAISE`, `RESPOND`,
+`STOP RUN`, or `WAIT FOR EVENT`.
+
+`RECORD METRIC` requires a `org.kobol_lang.observe.Meter`, a `TEXT` name and description,
+and an `INTEGER` increment. It has no labels or attribute map, so it does not admit
+unbounded-cardinality values.
+
+### 5.9 Transactions
+
+```kobol
+TRANSACTION USING data-runtime AS unit:
+  CALL unit.commitBusinessWork
+END-TRANSACTION
+```
+
+The runtime must implement `org.kobol_lang.data.TransactionRuntime`. Normal callback completion
+commits once; an exception rolls back once through the runtime.
+
+The transaction body cannot `RETURN`, `RESPOND`, `STOP RUN`, or `WAIT FOR EVENT`.
+It cannot capture a caller-local variable because the callback may run under a
+different stack and lifetime. The body may
+use `DATA`, constants, transaction-local declarations, and the optional `AS` unit alias.
+
+### 5.10 Publishing Messages
+
+```kobol
+PUBLISH envelope USING publisher
+```
+
+The message must be an immutable `org.kobol_lang.messaging.MessageEnvelope`. The publisher
+must implement `org.kobol_lang.messaging.MessagePublisher`. The statement has no implicit
+retry, timeout, routing, transaction, or outbox lookup.
+
+### 5.11 Consuming Messages
+
+```kobol
+CONSUME USING consumer AS message:
+  TRANSACTION USING data-runtime AS unit:
+    CALL inbox.process USING message
+  END-TRANSACTION
+END-CONSUME
+```
+
+Normal body completion returns `Acknowledgement.ACK`. Use `RETRY MESSAGE` for a
+bounded retry decision or `REJECT MESSAGE` for terminal dead-letter handling.
+
+The consumer must implement `org.kobol_lang.messaging.MessageConsumer`. The adapter owns
+subscription, concurrency, retry count, acknowledgement, rebalance, shutdown, and broker
+resources.
+
+The handler cannot capture caller locals. It cannot `RETURN`, `RAISE`, `RESPOND`,
+`STOP RUN`, or `WAIT FOR EVENT`. The `AS` message is immutable and exists only inside
+the handler. A `TRANSACTION` or `WITH OPERATION` nested in the handler also cannot
+contain `RETRY MESSAGE` or `REJECT MESSAGE`.
 
 ---
 
@@ -2986,7 +3088,7 @@ without requiring `kobol.toml`.
 ```kotlin
 // build.gradle.kts
 plugins {
-    id("dev.kobol") version "1.0.0"
+    id("org.kobol_lang") version "1.0.0"
 }
 
 kobol {
@@ -3018,7 +3120,7 @@ Gradle tasks added by the plugin:
 This enables mixed Kotlin+**Kobol** projects in the same build, sharing Gradle's
 dependency graph, Nexus/Artifactory configuration, and CI pipeline.
 
-Published to the **Gradle Plugin Portal** under the ID `dev.kobol`.
+Published to the **Gradle Plugin Portal** under the ID `org.kobol_lang`.
 
 ---
 
