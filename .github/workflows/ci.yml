@@ -54,7 +54,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run tests
-        run: ./gradlew test --no-daemon
+        run: ./gradlew test --max-workers=1 --no-daemon
 
       - name: Upload test reports
         if: always()
@@ -100,7 +100,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run tests
-        run: ./gradlew test --no-daemon
+        run: ./gradlew test --max-workers=1 --no-daemon
 
       - name: Upload test reports
         if: always()
@@ -148,7 +148,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run tests
-        run: ./gradlew test --no-daemon
+        run: ./gradlew test --max-workers=1 --no-daemon
 
       - name: Upload test reports
         if: always()

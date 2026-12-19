@@ -115,7 +115,6 @@ class CrossModuleJvmIntegrationTest {
             PROCEDURE Main:
               COMPUTE result = Math.Double(21)
               DISPLAY result
-              STOP RUN
             END-PROCEDURE
         """)
         val out = compileAndRunProject(listOf(lib, consumer), "Consumer.kbl")
