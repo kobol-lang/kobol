@@ -537,9 +537,10 @@ The runtime must implement `org.kobol_lang.data.TransactionRuntime`. Normal call
 commits once; an exception rolls back once through the runtime.
 
 The transaction body cannot `RETURN`, `RESPOND`, `STOP RUN`, or `WAIT FOR EVENT`.
-It cannot capture a caller-local variable because the callback may run under a
-different stack and lifetime. The body may
-use `DATA`, constants, transaction-local declarations, and the optional `AS` unit alias.
+It may capture caller-local values by immutable value. The compiler passes those
+values as explicit synthetic-method parameters and never uses global or
+thread-local storage. The body may use `DATA`, constants, transaction-local
+declarations, and the optional `AS` unit alias.
 
 ### 5.10 Publishing Messages
 
@@ -568,10 +569,11 @@ The consumer must implement `org.kobol_lang.messaging.MessageConsumer`. The adap
 subscription, concurrency, retry count, acknowledgement, rebalance, shutdown, and broker
 resources.
 
-The handler cannot capture caller locals. It cannot `RETURN`, `RAISE`, `RESPOND`,
-`STOP RUN`, or `WAIT FOR EVENT`. The `AS` message is immutable and exists only inside
-the handler. A `TRANSACTION` or `WITH OPERATION` nested in the handler also cannot
-contain `RETRY MESSAGE` or `REJECT MESSAGE`.
+The handler may capture caller-local values by immutable value. It cannot
+`RETURN`, `RAISE`, `RESPOND`, `STOP RUN`, or `WAIT FOR EVENT`. The `AS` message
+is immutable and exists only inside the handler. A `TRANSACTION` or
+`WITH OPERATION` nested in the handler also cannot contain `RETRY MESSAGE` or
+`REJECT MESSAGE`.
 
 ---
 

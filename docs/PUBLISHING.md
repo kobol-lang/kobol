@@ -81,13 +81,24 @@ These Maven artifacts support tool integrations and Java/Kotlin embedding. Most
 language users install the CLI instead through GitHub releases, Homebrew,
 Chocolatey, winget, or the local installer.
 
-Kobol Compact is currently an installation distribution, not a Maven Central
-library set. Its Java 8 and Java 17 CLI packages continue through the
-`kobol-compact` release workflow. Its Gradle plugins use Gradle Plugin Portal.
+Kobol Compact publishes target-specific embeddable artifacts under
+`org.kobol-lang.compact`:
 
-If a future Java library needs to embed a Compact compiler or runtime, add a
-separate reviewed publication design for target-specific artifacts. Do not
-mix `kobol-8`, `kobol-17`, and Java 21 artifacts under one unqualified artifact.
+```text
+org.kobol-lang.compact:runtime-8
+org.kobol-lang.compact:stdlib-8
+org.kobol-lang.compact:compiler-8
+org.kobol-lang.compact:kobolc-8
+
+org.kobol-lang.compact:runtime-17
+org.kobol-lang.compact:stdlib-17
+org.kobol-lang.compact:compiler-17
+org.kobol-lang.compact:kobolc-17
+```
+
+Its Java 8 and Java 17 CLI archives also publish through the `kobol-compact`
+GitHub release workflow. Gradle plugin marker artifacts remain separate and do
+not enter the Compact Central aggregation.
 
 API and resilience artifacts publish from their own repositories:
 

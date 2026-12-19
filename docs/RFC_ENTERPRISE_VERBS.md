@@ -96,8 +96,10 @@ The runtime owns begin, commit, rollback, timeout, and resource acquisition.
 The compiler does not create thread-local state.
 
 The callback cannot contain `RETURN`, `RESPOND`, `STOP RUN`, or `WAIT FOR EVENT`.
-It cannot capture caller locals. Its synthetic method can read `DATA`
-and constants, declare transaction-local values, and use the explicit unit alias.
+It may capture caller-local values by immutable value. Synthetic methods receive
+those values explicitly; they use no global or thread-local state. The body can
+also read `DATA` and constants, declare transaction-local values, and use the
+explicit unit alias.
 
 Diagnostics:
 
@@ -105,7 +107,7 @@ Diagnostics:
 |---|---|
 | `E300` | Runtime is not `TransactionRuntime` |
 | `E301` | Body escapes with `RETURN`, `RESPOND`, `STOP RUN`, or `WAIT FOR EVENT` |
-| `E302` | Body captures a caller-local variable |
+| `E302` | Retired; transaction callbacks now support immutable capture |
 
 ## Messaging
 
@@ -135,7 +137,7 @@ Diagnostics:
 | `E320` | Runtime is not `MessageConsumer` |
 | `E321` | Handler uses an escaping control statement |
 | `E322` | Retry or reject statement appears outside `CONSUME` |
-| `E323` | Handler captures a caller-local variable |
+| `E323` | Retired; consumer callbacks now support immutable capture |
 
 ## API security and description
 
