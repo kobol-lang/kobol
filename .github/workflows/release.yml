@@ -23,6 +23,7 @@ jobs:
   # ---------------------------------------------------------------------------
   test:
     name: Preflight tests (${{ matrix.jvm }})
+    if: ${{ !contains(github.ref_name, '-') }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: true

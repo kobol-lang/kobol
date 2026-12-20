@@ -229,6 +229,8 @@ graalvmNative {
         }
     }
     metadataRepository {
-        enabled.set(true)
+        // Kobol ships explicit reachability configuration. Current Java 21
+        // Community GraalVM images do not support the repository schema.
+        enabled.set(false)
     }
 }
