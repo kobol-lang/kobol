@@ -19,7 +19,7 @@ nimbus        = "10.9.1"
 nimbus-oauth2 = "11.38.1"
 swagger       = "2.2.56"
 h2            = "2.5.252"
-graalvm-plugin   = "1.1.20"
+graalvm-plugin   = "1.1.21"
 plugin-publish   = "2.2.1"
 
 [libraries]
