@@ -5,6 +5,7 @@ Public Maven group IDs use the verified namespace for
 
 ```text
 org.kobol-lang
+org.kobol-lang.compact
 org.kobol-lang.flow
 org.kobol-lang.data
 org.kobol-lang.observe
@@ -33,15 +34,15 @@ not use Maven snapshot syntax.
 
 ## GitHub Actions secrets
 
-Configure repository secrets:
+Create a GitHub Actions environment named `maven-central`. Add these environment
+secrets:
 
 | Secret | Value |
 |---|---|
-| `MAVEN_CENTRAL_USERNAME` | Central Portal token username |
-| `MAVEN_CENTRAL_PASSWORD` | Central Portal token password |
-| `MAVEN_GPG_PRIVATE_KEY` | ASCII-armored private signing key |
-| `MAVEN_GPG_KEY_ID` | Signing key id |
-| `MAVEN_GPG_PASSPHRASE` | Signing key passphrase, if any |
+| `CENTRAL_USERNAME` | Central Portal token username |
+| `CENTRAL_PASSWORD` | Central Portal token password |
+| `GPG_PRIVATE_KEY` | Full ASCII-armored private signing key |
+| `GPG_PASSPHRASE` | Signing key passphrase, if any |
 
 Do not place these values in source control, Gradle properties, workflow YAML,
 or local log files.
@@ -60,6 +61,13 @@ stable release. The workflow rejects a mismatched tag.
 4. signs every published artifact;
 5. uploads `-SNAPSHOT` versions to the Central snapshot repository;
 6. uploads stable versions through the Central Portal release path.
+
+Every publishing workflow also supports manual `workflow_dispatch` with
+`dry_run=true`. Set `test_version` to an isolated value ending in `-SNAPSHOT`,
+for example `0.1.6-publish-test-SNAPSHOT`. That path builds, signs, and writes
+the aggregation to Maven Local without contacting Maven Central. Use the
+smallest repository first, `kobol-resilience`, before publishing any real
+snapshot.
 
 Maven Central does not accept `-SNAPSHOT` as a stable release. A
 `v0.1.6-SNAPSHOT` tag publishes a snapshot only.

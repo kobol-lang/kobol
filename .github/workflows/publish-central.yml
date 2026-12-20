@@ -4,6 +4,19 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build, sign, and verify the local Maven bundle without publishing"
+        required: true
+        default: "true"
+        type: choice
+        options: ["true", "false"]
+      test_version:
+        description: "Dry-run Maven version; must end in -SNAPSHOT"
+        required: false
+        default: "0.1.6-publish-test-SNAPSHOT"
+        type: string
 
 permissions:
   contents: read
@@ -12,12 +25,13 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    environment:
+      name: maven-central
     env:
-      MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
-      MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
-      ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.MAVEN_GPG_PRIVATE_KEY }}
-      ORG_GRADLE_PROJECT_signingInMemoryKeyId: ${{ secrets.MAVEN_GPG_KEY_ID }}
-      ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+      CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+      CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+      ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.GPG_PRIVATE_KEY }}
+      ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.GPG_PASSPHRASE }}
     steps:
       - uses: actions/checkout@v6
       - uses: gradle/actions/wrapper-validation@v6
@@ -29,20 +43,33 @@ jobs:
       - id: version
         shell: bash
         run: |
-          TAG_VERSION="${GITHUB_REF_NAME#v}"
           FILE_VERSION="$(awk -F= '/^kobolVersion=/{print $2}' gradle.properties)"
-          test "$TAG_VERSION" = "$FILE_VERSION" || {
-            echo "Tag $GITHUB_REF_NAME does not match gradle.properties version $FILE_VERSION" >&2
-            exit 1
-          }
-          echo "value=$FILE_VERSION" >> "$GITHUB_OUTPUT"
-      - run: ./gradlew clean build --console=plain
+          PUBLISH_VERSION="$FILE_VERSION"
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            TAG_VERSION="${GITHUB_REF_NAME#v}"
+            test "$TAG_VERSION" = "$FILE_VERSION" || {
+              echo "Tag $GITHUB_REF_NAME does not match gradle.properties version $FILE_VERSION" >&2
+              exit 1
+            }
+          elif [[ "${{ inputs.dry_run }}" == "true" ]]; then
+            PUBLISH_VERSION="${{ inputs.test_version }}"
+            [[ "$PUBLISH_VERSION" == *-SNAPSHOT ]] || {
+              echo "test_version must end in -SNAPSHOT" >&2
+              exit 1
+            }
+          fi
+          echo "value=$PUBLISH_VERSION" >> "$GITHUB_OUTPUT"
+      - run: ./gradlew clean build --console=plain -PkobolVersion="${{ steps.version.outputs.value }}"
+      - name: Dry-run Maven bundle
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run == 'true'
+        run: ./gradlew nmcpPublishAggregationToMavenLocal --console=plain -PkobolVersion="${{ steps.version.outputs.value }}"
       - name: Publish snapshot or release
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.dry_run == 'false')
         shell: bash
         run: |
           VERSION="${{ steps.version.outputs.value }}"
           if [[ "$VERSION" == *-SNAPSHOT ]]; then
-            ./gradlew publishAggregationToCentralSnapshots --console=plain
+            ./gradlew publishAggregationToCentralSnapshots --console=plain -PkobolVersion="${{ steps.version.outputs.value }}"
           else
-            ./gradlew publishAggregationToCentralPortal --console=plain
+            ./gradlew publishAggregationToCentralPortal --console=plain -PkobolVersion="${{ steps.version.outputs.value }}"
           fi

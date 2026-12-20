@@ -23,8 +23,8 @@ configure(centralProjects) {
 
 nmcpAggregation {
     centralPortal {
-        username = System.getenv("MAVEN_CENTRAL_USERNAME").orEmpty()
-        password = System.getenv("MAVEN_CENTRAL_PASSWORD").orEmpty()
+        username = System.getenv("CENTRAL_USERNAME").orEmpty()
+        password = System.getenv("CENTRAL_PASSWORD").orEmpty()
         publicationName = "kobol"
     }
 }
