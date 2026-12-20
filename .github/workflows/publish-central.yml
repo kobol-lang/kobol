@@ -34,6 +34,10 @@ jobs:
       ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.GPG_PASSPHRASE }}
     steps:
       - uses: actions/checkout@v6
+      - uses: actions/checkout@v6
+        with:
+          repository: kobol-lang/kobol-vscode-extension
+          path: kobol-vscode-extension
       - uses: gradle/actions/wrapper-validation@v6
       - uses: actions/setup-java@v5
         with:

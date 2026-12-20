@@ -27,7 +27,7 @@ class GrammarKeywordSyncTest {
         val missing = Lexer.KEYWORDS.keys.toSortedSet() - grammarWords
         assertTrue(
             missing.isEmpty(),
-            "extension/syntaxes/kobol.tmLanguage.json is missing reserved keywords: $missing",
+            "kobol-vscode-extension/syntaxes/kobol.tmLanguage.json is missing reserved keywords: $missing",
         )
     }
 
@@ -36,8 +36,8 @@ class GrammarKeywordSyncTest {
         var dir: File? = File(System.getProperty("user.dir")).absoluteFile
         while (dir != null) {
             for (rel in listOf(
-                "extension/syntaxes/kobol.tmLanguage.json",
-                "kobol/extension/syntaxes/kobol.tmLanguage.json",
+                "kobol-vscode-extension/syntaxes/kobol.tmLanguage.json",
+                "../kobol-vscode-extension/syntaxes/kobol.tmLanguage.json",
             )) {
                 val f = File(dir, rel)
                 if (f.isFile) return f

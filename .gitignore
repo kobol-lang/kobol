@@ -29,14 +29,10 @@ out/
 # ----------------------------------------------------------------------------
 # VS Code
 # ----------------------------------------------------------------------------
-# Anchored to root — does NOT match extension/.vscode/ (that is committed)
+# Anchored to root
 /.vscode/settings.json
 /.vscode/launch.json
 /.vscode/tasks.json
-# Keep extension source; ignore generated/installed artefacts
-extension/node_modules/
-extension/out/
-extension/*.vsix
 # TypeScript incremental build info
 **/*.tsbuildinfo
 # Node debug logs
@@ -157,7 +153,6 @@ graphify-out/
 docs/ANALYSIS.md
 docs/IMPLEMENTATION_PLAN.md
 docs/CHALLENGE_FIX_PLAN.md
-extension/EXTENSION_UPGRADE_PLAN.md
 WORKLOG.md
 TODO.md
 NO-COMMIT*

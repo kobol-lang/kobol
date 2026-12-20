@@ -12,9 +12,6 @@ out/
 compiler/build/
 runtime/build/
 stdlib/build/
-extension/node_modules/
-extension/out/
-extension/*.vsix
 
 # OS metadata
 .DS_Store
@@ -30,7 +27,6 @@ Thumbs.db
 .vscode/
 .opencode/
 examples/
-extension/
 data/
 docs/
 scripts/

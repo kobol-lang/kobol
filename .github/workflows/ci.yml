@@ -32,6 +32,10 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: kobol-lang/kobol-vscode-extension
+          path: kobol-vscode-extension
 
       - name: Set up GraalVM JDK 21
         uses: graalvm/setup-graalvm@v1
@@ -79,6 +83,10 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: kobol-lang/kobol-vscode-extension
+          path: kobol-vscode-extension
 
       - name: Set up Eclipse Temurin JDK 21
         uses: actions/setup-java@v4
@@ -127,6 +135,10 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: kobol-lang/kobol-vscode-extension
+          path: kobol-vscode-extension
 
       - name: Set up IBM Semeru (Eclipse OpenJ9) JDK 21
         uses: actions/setup-java@v4

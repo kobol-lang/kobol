@@ -21,9 +21,10 @@ hyphen. The package and group intentionally differ only at the domain label.
 single version source. The release tag must match it exactly. Snapshot tags
 publish to Central Snapshots; stable tags publish to Central releases.
 
-The VS Code extension derives its displayed Maven version from the same
-property. Its npm `package.json` version strips `-SNAPSHOT`, because npm does
-not use Maven snapshot syntax.
+The VS Code extension is published independently from
+`kobol-vscode-extension`. Its `kobol.coreVersion` and `kobol.compactVersion`
+settings select compatible compiler releases without coupling extension
+versioning to `kobolVersion`.
 
 ## Prerequisites
 
@@ -88,6 +89,10 @@ org.kobol-lang:stdlib
 These Maven artifacts support tool integrations and Java/Kotlin embedding. Most
 language users install the CLI instead through GitHub releases, Homebrew,
 Chocolatey, winget, or the local installer.
+
+The shared `kobol-lang.kobol-language-support` extension targets all three
+compiler lines. It publishes from the independent extension repository after
+the matching Kobol and Kobol Compact release assets exist.
 
 Kobol Compact publishes target-specific embeddable artifacts under
 `org.kobol-lang.compact`:

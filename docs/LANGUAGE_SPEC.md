@@ -3056,8 +3056,8 @@ winget install kobol-lang.kobol
 docker run --rm -v "$PWD":/app kobol/kobol run Main.kbl
 ```
 
-The VS Code extension bundles the native binary — installing the extension provides
-a complete developer environment with zero separate installs.
+The VS Code extension downloads a target-matched native binary or compiler JAR.
+It supports Kobol Java 21 and Kobol Compact Java 8 and 17.
 
 The fat-jar (`kobolc.jar`) remains available for CI environments without GraalVM:
 ```bash

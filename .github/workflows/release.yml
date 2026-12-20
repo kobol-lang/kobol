@@ -35,6 +35,10 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: kobol-lang/kobol-vscode-extension
+          path: kobol-vscode-extension
 
       - name: Set up GraalVM JDK 21
         if: matrix.jvm == 'graalvm'
@@ -463,72 +467,7 @@ jobs:
           choco push $pkg --source https://push.chocolatey.org/ --api-key $env:CHOCO_API_KEY
 
   # ---------------------------------------------------------------------------
-  # 8. Build and publish the VS Code extension
-  #    Stamps the tag version into extension/package.json, packages a .vsix,
-  #    attaches it to the GitHub Release, and publishes to the VS Code
-  #    Marketplace (vsce) and Open VSX (ovsx). Each publish step is gated on its
-  #    token secret, so the job degrades gracefully when a token is absent.
-  #    Requires secrets: VSCE_PAT — Azure DevOps PAT (Marketplace > Manage),
-  #                                 scope "Marketplace > Manage".
-  #                       OVSX_PAT — Open VSX access token (optional).
-  #    The Marketplace publisher ID must equal the "publisher" field in
-  #    extension/package.json (kobol-lang).
-  # ---------------------------------------------------------------------------
-  vscode-extension:
-    name: Publish VS Code extension
-    needs: release
-    runs-on: ubuntu-latest
-    if: ${{ !contains(github.ref_name, '-') }}   # skip pre-releases
-    defaults:
-      run:
-        working-directory: extension
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Stamp version from tag
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          npm version "$VERSION" --no-git-tag-version --allow-same-version
-
-      - name: Sync version.ts from tag
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          sed -i "s/KOBOL_VERSION = '.*'/KOBOL_VERSION = '$VERSION'/" src/version.ts
-
-      - name: Package VSIX
-        run: npx --yes @vscode/vsce package --out "kobol-${GITHUB_REF_NAME#v}.vsix"
-
-      - name: Attach VSIX to the GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: extension/kobol-*.vsix
-
-      - name: Publish to VS Code Marketplace
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        if: ${{ env.VSCE_PAT != '' }}
-        run: npx --yes @vscode/vsce publish --packagePath kobol-*.vsix --pat "$VSCE_PAT"
-
-      - name: Publish to Open VSX
-        # Open VSX rejects the 'kobol-lang' namespace as too similar to 'koto-lang'.
-        # Until that namespace is granted (appeal at EclipseFdn/open-vsx.org), this
-        # step is best-effort and must not fail the release.
-        continue-on-error: true
-        env:
-          OVSX_PAT: ${{ secrets.OVSX_PAT }}
-        if: ${{ env.OVSX_PAT != '' }}
-        run: npx --yes ovsx publish kobol-*.vsix --pat "$OVSX_PAT"
-
-  # ---------------------------------------------------------------------------
-  # 9. Submit the winget package (Windows x64)
+  # 8. Submit the winget package (Windows x64)
   #    Stamps the version + the windows zip's SHA-256 (pulled from the release's
   #    SHA256SUMS.txt) into the multi-file manifest, then opens a PR against
   #    microsoft/winget-pkgs via wingetcreate. winget rejects a placeholder
