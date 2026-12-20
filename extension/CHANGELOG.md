@@ -3,6 +3,13 @@
 All notable changes to the Kobol Language Support extension are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+- Shared Kobol extension support for Kobol Compact Java 8 and Java 17 runtimes.
+- Target-specific Compact compiler discovery and release download.
+- Compact-aware build, run, test, check, and file commands.
+
 ## [0.1.0]
 
 Initial release.

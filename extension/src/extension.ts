@@ -14,6 +14,10 @@ import { KOBOL_VERSION } from './version';   // single-sourced from gradle.prope
 
 const GITHUB_RELEASE_BASE =
     `https://github.com/kobol-lang/kobol/releases/download/v${KOBOL_VERSION}`;
+const COMPACT_GITHUB_RELEASE_BASE =
+    'https://github.com/kobol-lang/kobol-compact/releases/download';
+
+type KobolTarget = '21' | '8' | '17';
 
 let client: LanguageClient | undefined;
 let statusBarItem: vscode.StatusBarItem | undefined;
@@ -37,17 +41,18 @@ export async function activate(context: vscode.ExtensionContext) {
     registerCommands(context);
 
     // Start the language server
-    const nativeBin = await resolveNativeBinary(context);
+    const target = getKobolTarget();
+    const nativeBin = target === '21' ? await resolveNativeBinary(context) : undefined;
     if (nativeBin) {
         startLspWithNative(context, nativeBin);
         return;
     }
 
-    const jarPath = resolveKobolcJar(context);
+    const jarPath = await resolveKobolcJar(context, target);
     if (!jarPath) {
         vscode.window.showWarningMessage(
-            'Kobol: kobolc.jar not found. Build the compiler with ' +
-            '`./gradlew :compiler:jar`, or set kobol.kobolcJar in settings.',
+            `Kobol ${target}: compiler not found. ` +
+            'Build the matching compiler or set kobol.kobolcJar in settings.',
         );
         return;
     }
@@ -130,16 +135,16 @@ function registerCommands(context: vscode.ExtensionContext) {
 
 type FileAction = 'run' | 'transpile' | 'check';
 
-function runKobolcOnActiveFile(context: vscode.ExtensionContext, action: FileAction) {
+async function runKobolcOnActiveFile(context: vscode.ExtensionContext, action: FileAction) {
     const editor = vscode.window.activeTextEditor;
     if (!editor || editor.document.languageId !== 'kobol') {
         vscode.window.showErrorMessage('Kobol: open a .kbl file first');
         return;
     }
-    if (editor.document.isDirty) { editor.document.save(); }
+    if (editor.document.isDirty) { await editor.document.save(); }
 
     const filePath = editor.document.uri.fsPath;
-    const invocation = resolveKobolcInvocation(context);
+    const invocation = await resolveKobolcInvocation(context);
     if (!invocation) {
         vscode.window.showWarningMessage(
             'Kobol: no kobolc binary or jar found. Build the compiler with ' +
@@ -179,25 +184,28 @@ function runKobolcOnActiveFile(context: vscode.ExtensionContext, action: FileAct
 }
 
 /**
- * Resolve how to invoke the kobolc compiler synchronously (no auto-download —
- * commands must be instant). Prefers a native binary, then a fat jar.
+ * Resolve how to invoke the target compiler. Prefers a native binary, then a
+ * local or cached fat jar.
  */
-function resolveKobolcInvocation(
+async function resolveKobolcInvocation(
     context: vscode.ExtensionContext,
-): { cmd: string; baseArgs: string[] } | undefined {
+): Promise<{ cmd: string; baseArgs: string[] } | undefined> {
     const config = vscode.workspace.getConfiguration('kobol');
+    const target = getKobolTarget();
 
-    const exeSuffix = process.platform === 'win32' ? '.exe' : '';
-    const nativeCandidates = [
-        config.get<string>('nativeBinaryPath') || '',
-        path.join(context.extensionPath, 'bin', `kobol${exeSuffix}`),
-        path.join(context.globalStorageUri.fsPath, 'bin', `kobol${exeSuffix}`),
-    ];
-    for (const bin of nativeCandidates) {
-        if (bin && fs.existsSync(bin)) return { cmd: bin, baseArgs: [] };
+    if (target === '21') {
+        const exeSuffix = process.platform === 'win32' ? '.exe' : '';
+        const nativeCandidates = [
+            config.get<string>('nativeBinaryPath') || '',
+            path.join(context.extensionPath, 'bin', `kobol${exeSuffix}`),
+            path.join(context.globalStorageUri.fsPath, 'bin', `kobol${exeSuffix}`),
+        ];
+        for (const bin of nativeCandidates) {
+            if (bin && fs.existsSync(bin)) return { cmd: bin, baseArgs: [] };
+        }
     }
 
-    const jar = resolveKobolcJar(context);
+    const jar = await resolveKobolcJar(context, target);
     if (jar) {
         const java = config.get<string>('javaExecutable') || 'java';
         return { cmd: java, baseArgs: ['-jar', jar] };
@@ -229,7 +237,7 @@ function runTask(taskName: string) {
 
     const config = vscode.workspace.getConfiguration('kobol');
     const buildTool = config.get<string>('buildTool') || 'auto';
-    const { cmd, args } = resolveCommand(folder.uri.fsPath, taskName, buildTool);
+    const { cmd, args } = resolveCommand(folder.uri.fsPath, taskName, buildTool, getKobolTarget());
 
     const task = new vscode.Task(
         { type: 'kobol', task: taskName },
@@ -253,6 +261,7 @@ function resolveCommand(
     cwd: string,
     taskName: string,
     buildTool: string,
+    target: KobolTarget,
 ): { cmd: string; args: string[] } {
     const useGradle = buildTool === 'gradle' ||
         (buildTool === 'auto' && (
@@ -262,18 +271,23 @@ function resolveCommand(
 
     if (useGradle) {
         const wrapper = process.platform === 'win32' ? 'gradlew.bat' : './gradlew';
-        const gradleTask = {
+        const gradleTask = target === '21' ? {
             build: [':compiler:jar'],
             run:   ['run'],
             test:  ['test'],
             check: [':compiler:compileKotlin'],
             clean: ['clean'],
+        }[taskName] ?? [taskName] : {
+            build: [`:targets:j${target}:facade-${target}:jar`],
+            run:   [`:targets:j${target}:facade-${target}:run`],
+            test:  ['test'],
+            check: [`:targets:j${target}:compiler-${target}:compileKotlin`],
+            clean: ['clean'],
         }[taskName] ?? [taskName];
         return { cmd: wrapper, args: [...gradleTask, '--no-daemon'] };
     }
 
-    // kobol CLI fallback
-    return { cmd: 'kobol', args: [taskName] };
+    return { cmd: target === '21' ? 'kobol' : `kobol-${target}`, args: [taskName] };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -414,16 +428,117 @@ async function extractBinary(archivePath: string, destDir: string, binName: stri
 //  Fat-jar fallback
 // ─────────────────────────────────────────────────────────────────────────────
 
-function resolveKobolcJar(context: vscode.ExtensionContext): string | undefined {
+async function resolveKobolcJar(
+    context: vscode.ExtensionContext,
+    target: KobolTarget,
+): Promise<string | undefined> {
     const setting = vscode.workspace.getConfiguration('kobol').get<string>('kobolcJar');
     if (setting && fs.existsSync(setting)) return setting;
 
-    const bundled = path.join(context.extensionPath, 'kobolc.jar');
+    const jarName = target === '21' ? 'kobolc.jar' : `kobolc-${target}.jar`;
+    const bundled = path.join(context.extensionPath, jarName);
     if (fs.existsSync(bundled)) return bundled;
 
     for (const folder of vscode.workspace.workspaceFolders ?? []) {
-        const candidate = path.join(folder.uri.fsPath, 'compiler', 'build', 'libs', 'kobolc.jar');
-        if (fs.existsSync(candidate)) return candidate;
+        const candidates = target === '21'
+            ? [path.join(folder.uri.fsPath, 'compiler', 'build', 'libs', jarName)]
+            : [
+                path.join(
+                    folder.uri.fsPath,
+                    'targets',
+                    `j${target}`,
+                    'facade',
+                    'build',
+                    'libs',
+                    jarName,
+                ),
+                path.join(folder.uri.fsPath, 'lib', jarName),
+            ];
+        for (const candidate of candidates) {
+            if (fs.existsSync(candidate)) return candidate;
+        }
+    }
+
+    if (target !== '21') {
+        return downloadCompactJar(context, target);
     }
     return undefined;
+}
+
+function getKobolTarget(): KobolTarget {
+    const configured = vscode.workspace
+        .getConfiguration('kobol')
+        .get<string>('runtimeTarget', '21');
+    return configured === '8' || configured === '17' ? configured : '21';
+}
+
+async function downloadCompactJar(
+    context: vscode.ExtensionContext,
+    target: Exclude<KobolTarget, '21'>,
+): Promise<string | undefined> {
+    const config = vscode.workspace.getConfiguration('kobol');
+    const version = config.get<string>('compactVersion')?.trim() || KOBOL_VERSION;
+    const releaseBase = `${COMPACT_GITHUB_RELEASE_BASE}/v${version}`;
+    const archiveName = `kobol-${target}-${version}.zip`;
+    const cacheDir = path.join(
+        context.globalStorageUri.fsPath,
+        'compact',
+        version,
+        target,
+    );
+    const cachedJar = path.join(cacheDir, `kobolc-${target}.jar`);
+    if (fs.existsSync(cachedJar)) return cachedJar;
+
+    const archivePath = path.join(cacheDir, archiveName);
+    fs.mkdirSync(cacheDir, { recursive: true });
+    return vscode.window.withProgress(
+        {
+            location: vscode.ProgressLocation.Notification,
+            title: `Kobol ${target}: downloading compiler ${version}…`,
+            cancellable: false,
+        },
+        async () => {
+            try {
+                await downloadFile(`${releaseBase}/${archiveName}`, archivePath);
+                await extractCompactJar(archivePath, cachedJar, target);
+                return cachedJar;
+            } catch (err) {
+                fs.unlink(archivePath, () => undefined);
+                vscode.window.showWarningMessage(
+                    `Kobol ${target}: failed to download compiler ${version}: ${err}. ` +
+                    'Install kobol-8 or kobol-17, or set kobol.kobolcJar.',
+                );
+                return undefined;
+            }
+        },
+    );
+}
+
+async function extractCompactJar(
+    archivePath: string,
+    jarPath: string,
+    target: Exclude<KobolTarget, '21'>,
+): Promise<void> {
+    const { execFile } = await import('child_process');
+    const { promisify } = await import('util');
+    const execAsync = promisify(execFile);
+    const extractDir = path.join(path.dirname(jarPath), 'extract');
+    fs.mkdirSync(extractDir, { recursive: true });
+
+    if (process.platform === 'win32') {
+        await execAsync('powershell', [
+            '-NoProfile',
+            '-Command',
+            `Expand-Archive -Force -Path "${archivePath}" -DestinationPath "${extractDir}"`,
+        ]);
+    } else {
+        await execAsync('unzip', ['-q', '-o', archivePath, '-d', extractDir]);
+    }
+
+    const extractedJar = path.join(extractDir, 'lib', `kobolc-${target}.jar`);
+    if (!fs.existsSync(extractedJar)) {
+        throw new Error(`missing lib/kobolc-${target}.jar in ${archivePath}`);
+    }
+    fs.copyFileSync(extractedJar, jarPath);
+    fs.rmSync(extractDir, { recursive: true, force: true });
 }

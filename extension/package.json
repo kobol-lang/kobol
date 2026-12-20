@@ -1,14 +1,14 @@
 {
   "name": "kobol-language-support",
   "displayName": "Kobol Programming Language",
-  "description": "Full IDE support for Kobol (.kbl) — syntax highlighting, diagnostics, go-to-definition, hover types, outline, signature help, code actions, inlay hints, folding, and build integration",
+  "description": "Full IDE support for Kobol and Kobol Compact (.kbl) — diagnostics, navigation, editing aids, tests, and Java 21, 17, or 8 compiler integration",
   "version": "0.1.6",
   "publisher": "kobol-lang",
   "license": "Apache-2.0",
   "icon": "icon.png",
   "engines": { "vscode": "^1.85.0" },
   "categories": ["Programming Languages", "Snippets", "Linters", "Formatters"],
-  "keywords": ["kobol", "kobol-lang", "kobol language", "Kobol Programming Language", "kbl", "cobol", "jvm", "language-server"],
+  "keywords": ["kobol", "kobol compact", "kobol-lang", "kobol language", "Kobol Programming Language", "kbl", "cobol", "java 8", "java 17", "java 21", "jvm", "language-server"],
   "repository": { "type": "git", "url": "https://github.com/kobol-lang/kobol" },
   "activationEvents": [
     "workspaceContains:**/*.kbl",
@@ -201,7 +201,18 @@
         "kobol.kobolcJar": {
           "type": "string",
           "default": "",
-          "description": "Path to kobolc.jar. Leave empty to auto-locate compiler/build/libs/kobolc.jar in the workspace."
+          "description": "Path to the target compiler jar. Empty auto-locates it or downloads the selected Kobol Compact release."
+        },
+        "kobol.runtimeTarget": {
+          "type": "string",
+          "enum": ["21", "8", "17"],
+          "default": "21",
+          "description": "Kobol runtime target. Java 21 uses Kobol; Java 8 and 17 use matching Kobol Compact compilers."
+        },
+        "kobol.compactVersion": {
+          "type": "string",
+          "default": "",
+          "description": "Kobol Compact release version to download for Java 8 or 17. Empty uses the extension version."
         },
         "kobol.javaExecutable": {
           "type": "string",

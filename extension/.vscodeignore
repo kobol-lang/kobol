@@ -3,6 +3,8 @@ src/**
 tsconfig.json
 .vscode/**
 .gitignore
+EXTENSION_UPGRADE_PLAN.md
+*.vsix
 
 # TypeScript build artifacts not needed at runtime
 out/**/*.map

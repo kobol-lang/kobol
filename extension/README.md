@@ -13,7 +13,7 @@ testing.
 
 This extension turns VS Code into a complete Kobol workbench: live diagnostics, go-to-definition,
 hover types, signature help, code actions, inlay hints, an outline, and one-key build / run / test
-for `.kbl` files.
+for `.kbl` files. It supports standard Kobol on Java 21 and Kobol Compact on Java 8 or Java 17.
 
 ## Features
 
@@ -29,13 +29,19 @@ for `.kbl` files.
 
 ## Requirements
 
-The extension starts a Kobol language server. It resolves one of these, in order:
+The extension starts a target-matched Kobol language server.
+
+Set `kobol.runtimeTarget` to `21`, `8`, or `17`. Java 21 resolves one of these, in order:
 
 1. **Native binary** — `kobol.nativeBinaryPath`, a bundled `bin/kobol`, a cached download, or
    auto-downloaded from GitHub Releases for your platform.
 2. **JVM fat-jar** — `kobol.kobolcJar`, a bundled `kobolc.jar`, or auto-located at
    `compiler/build/libs/kobolc.jar` in your workspace. Requires a **JDK 21+** on `PATH`
    (or set `kobol.javaExecutable`).
+
+Java 8 and Java 17 resolve `kobolc-8.jar` or `kobolc-17.jar`, then download the
+matching Kobol Compact release archive when needed. Set `kobol.compactVersion`
+only when the Compact release version differs from the extension version.
 
 To build the jar from the Kobol repo:
 
@@ -64,6 +70,8 @@ A play button also appears in the editor title bar for `.kbl` files.
 | Setting | Default | Description |
 |---|---|---|
 | `kobol.kobolcJar` | `""` | Path to `kobolc.jar`. Empty → auto-locate in the workspace. |
+| `kobol.runtimeTarget` | `"21"` | Java runtime target: standard Kobol (`21`) or Compact (`8`, `17`). |
+| `kobol.compactVersion` | `""` | Compact release to download. Empty → extension version. |
 | `kobol.javaExecutable` | `"java"` | Java used to launch the server in JVM mode. |
 | `kobol.nativeBinaryPath` | `""` | Path to the native `kobol` binary. Empty → auto-download. |
 | `kobol.buildTool` | `"auto"` | `gradle`, `kobol-cli`, or `auto` (Gradle if `build.gradle.kts` is present). |
@@ -76,6 +84,16 @@ A play button also appears in the editor title bar for `.kbl` files.
 2. Build the compiler jar (`./gradlew :compiler:jar`) or point `kobol.kobolcJar` at one.
 3. Open a `.kbl` file — diagnostics and highlighting activate automatically.
 4. Press `Ctrl+Shift+B` to build, or pick **Kobol: Run Project** from the palette.
+
+For a Compact project, set `kobol.runtimeTarget` to `8` or `17`. The extension
+uses `kobol-8` or `kobol-17` for CLI tasks and launches the matching language
+server jar.
+
+## Marketplace distribution
+
+Kobol and Kobol Compact intentionally share one extension. It is published as
+`kobol-lang.kobol-language-support` to the Visual Studio Marketplace and Open
+VSX. Do not install a second extension that also registers the `.kbl` language.
 
 ## Snippets
 
