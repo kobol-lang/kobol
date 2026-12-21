@@ -73,7 +73,9 @@ snapshot.
 Maven Central does not accept `-SNAPSHOT` as a stable release. A
 `v0.1.6-SNAPSHOT` tag publishes a snapshot only.
 
-The Gradle Plugin Portal remains the publication target for the Gradle plugin.
+The Gradle Plugin Portal is the publication target for the Gradle plugin.
+Gradle Plugin Portal publication is outside the `0.1.6` release scope.
+The Java 21 plugin remains in `kobol`; Compact plugins remain in `kobol-compact`.
 It is not included in the Kobol Maven Central aggregation.
 
 ## Kobol versus Kobol Compact

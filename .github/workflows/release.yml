@@ -393,8 +393,13 @@ jobs:
     needs: release
     runs-on: ubuntu-latest
     if: ${{ !contains(github.ref_name, '-') }}   # skip pre-releases
+    env:
+      TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Verify Homebrew token
+        run: test -n "$TAP_TOKEN"
 
       - name: Download checksums from the release
         run: |
@@ -416,9 +421,6 @@ jobs:
           cat "$f"
 
       - name: Push to tap
-        env:
-          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-        if: env.TAP_TOKEN != ''
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           git clone "https://x-access-token:${TAP_TOKEN}@github.com/kobol-lang/homebrew-tap.git" tap
@@ -442,6 +444,8 @@ jobs:
     needs: [native, release]
     runs-on: windows-latest
     if: ${{ !contains(github.ref_name, '-') }}   # skip pre-releases
+    env:
+      CHOCO_API_KEY: ${{ secrets.CHOCO_API_KEY }}
     steps:
       - uses: actions/checkout@v4
 
@@ -469,10 +473,8 @@ jobs:
 
       - name: Push to Chocolatey
         shell: pwsh
-        env:
-          CHOCO_API_KEY: ${{ secrets.CHOCO_API_KEY }}
-        if: ${{ env.CHOCO_API_KEY != '' }}
         run: |
+          if (-not $env:CHOCO_API_KEY) { throw "CHOCO_API_KEY is required for 0.1.x releases" }
           $pkg = (Get-ChildItem dist-choco/*.nupkg | Select-Object -First 1).FullName
           choco push $pkg --source https://push.chocolatey.org/ --api-key $env:CHOCO_API_KEY
 

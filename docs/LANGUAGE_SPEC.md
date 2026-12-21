@@ -3122,7 +3122,8 @@ Gradle tasks added by the plugin:
 This enables mixed Kotlin+**Kobol** projects in the same build, sharing Gradle's
 dependency graph, Nexus/Artifactory configuration, and CI pipeline.
 
-Published to the **Gradle Plugin Portal** under the ID `org.kobol_lang`.
+Designed for publication to the **Gradle Plugin Portal** under the ID
+`org.kobol-lang`. Publication is excluded from the `0.1.6` release scope.
 
 ---
 
