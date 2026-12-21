@@ -452,7 +452,7 @@ object ProjectBuilder {
               RETURN "Hello, {name}!"
             END-PROCEDURE
 
-            EXPORT PROCEDURE Sum USING a : INTEGER, b : INTEGER RETURNING INTEGER:
+            EXPORT PROCEDURE AddNumbers USING a : INTEGER, b : INTEGER RETURNING INTEGER:
               RETURN a + b
             END-PROCEDURE
         """.trimIndent())
@@ -462,9 +462,9 @@ object ProjectBuilder {
 
             PROCEDURE ${className}Test:
               LET result : TEXT = Greet("World")
-              ASSERT result = "Hello, World!" MESSAGE "Greet failed"
-              LET total : INTEGER = Sum(2, 3)
-              ASSERT total = 5 MESSAGE "Sum failed"
+              ASSERT result = "Hello, World!"
+              LET total : INTEGER = AddNumbers(2, 3)
+              ASSERT total = 5
               DISPLAY "All tests passed"
             END-PROCEDURE
         """.trimIndent())

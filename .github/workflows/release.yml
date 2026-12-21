@@ -40,6 +40,16 @@ jobs:
           repository: kobol-lang/kobol-vscode-extension
           path: kobol-vscode-extension
 
+      - name: Check tag against kobolVersion
+        shell: bash
+        run: |
+          FILE_VERSION="$(awk -F= '/^kobolVersion=/{print $2}' gradle.properties)"
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          test "$TAG_VERSION" = "$FILE_VERSION" || {
+            echo "Tag $GITHUB_REF_NAME does not match gradle.properties version $FILE_VERSION" >&2
+            exit 1
+          }
+
       - name: Set up GraalVM JDK 21
         if: matrix.jvm == 'graalvm'
         uses: graalvm/setup-graalvm@v1
