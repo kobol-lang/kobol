@@ -24,4 +24,17 @@ class LspCompletionKeywordsTest {
         val dups = KOBOL_KEYWORDS.groupingBy { it }.eachCount().filter { it.value > 1 }
         assertEquals(emptyMap(), dups, "Duplicate completion keywords: ${dups.keys}")
     }
+
+    @Test fun `completion offers stateful resilience blocks`() {
+        val expected = setOf(
+            "WITH BULKHEAD",
+            "WITH CIRCUIT BREAKER",
+            "BULKHEAD",
+            "CIRCUIT",
+            "BREAKER",
+            "END-BULKHEAD",
+            "END-CIRCUIT",
+        )
+        assertTrue(KOBOL_KEYWORDS.toSet().containsAll(expected))
+    }
 }

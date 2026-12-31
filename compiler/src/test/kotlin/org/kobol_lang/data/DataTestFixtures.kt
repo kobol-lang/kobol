@@ -1,5 +1,33 @@
 package org.kobol_lang.data
 
+import java.util.Optional
+
+interface AggregateStore<T, I> {
+    fun find(id: I): Optional<T>
+    fun save(aggregate: T): T
+    fun delete(id: I, expectedVersion: Long)
+}
+
+class TestAggregateStore : AggregateStore<Any, Any> {
+    companion object {
+        @JvmField var stored: Any? = null
+        @JvmField var deletedId: Any? = null
+        @JvmField var deletedVersion: Long = -1
+    }
+
+    override fun find(id: Any): Optional<Any> = Optional.ofNullable(stored)
+
+    override fun save(aggregate: Any): Any {
+        stored = aggregate
+        return aggregate
+    }
+
+    override fun delete(id: Any, expectedVersion: Long) {
+        deletedId = id
+        deletedVersion = expectedVersion
+    }
+}
+
 class TransactionOptions {
     companion object {
         @JvmStatic

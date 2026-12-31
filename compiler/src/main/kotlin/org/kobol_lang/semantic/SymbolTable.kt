@@ -28,6 +28,7 @@ sealed class KobolType {
     data class TextType(val maxLength: Int?) : KobolType() {
         override fun toString() = if (maxLength != null) "TEXT($maxLength)" else "TEXT"
     }
+    object BytesType : KobolType() { override fun toString() = "BYTES" }
     data class ListType(val elementType: KobolType) : KobolType() {
         override fun toString() = "LIST OF $elementType"
     }

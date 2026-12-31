@@ -40,6 +40,40 @@ internal fun checkGenerateOpenApi(
     }
 }
 
+internal fun checkRequireScope(
+    statement: RequireScopeStatement,
+    checkExpression: (Expression) -> KobolType,
+    isPrincipal: (KobolType) -> Boolean,
+    error: (String, String, SourcePosition) -> Unit,
+) {
+    requireText("E360", statement.scope, checkExpression, error)
+    checkNamedType(
+        "E361",
+        "SecurityPrincipal",
+        statement.principal,
+        checkExpression,
+        isPrincipal,
+        error,
+    )
+}
+
+internal fun checkCors(
+    statement: CheckCorsStatement,
+    checkExpression: (Expression) -> KobolType,
+    resolveReference: (Reference) -> KobolType,
+    isRequest: (KobolType) -> Boolean,
+    isPolicy: (KobolType) -> Boolean,
+    isDecision: (KobolType) -> Boolean,
+    error: (String, String, SourcePosition) -> Unit,
+) {
+    checkNamedType("E362", "CorsRequest", statement.request, checkExpression, isRequest, error)
+    checkNamedType("E363", "CorsPolicy", statement.policy, checkExpression, isPolicy, error)
+    val target = resolveReference(statement.giving)
+    if (target != KobolType.UnknownType && !isDecision(target)) {
+        error("E364", "CHECK CORS GIVING target must be CorsDecision", statement.giving.pos)
+    }
+}
+
 internal fun checkResilienceBlock(
     statement: ResilienceBlockStatement,
     checkExpression: (Expression) -> KobolType,
@@ -55,7 +89,7 @@ internal fun checkResilienceBlock(
     statement.policy?.let {
         val policy = checkExpression(it)
         if (policy != KobolType.UnknownType && !isPolicy(policy)) {
-            val expected = if (statement.kind == ResilienceKind.RETRY) "RetryPolicy" else "TimeoutPolicy"
+            val expected = resiliencePolicyTypeName(statement.kind)
             error("E351", "Expected $expected, got $policy", it.pos)
         }
     }
@@ -63,6 +97,13 @@ internal fun checkResilienceBlock(
         error("E352", "Resilience block cannot return or escape its lexical scope", statement.pos)
     }
     checkBody(statement.body)
+}
+
+internal fun resiliencePolicyTypeName(kind: ResilienceKind): String = when (kind) {
+    ResilienceKind.RETRY -> "RetryPolicy"
+    ResilienceKind.TIMEOUT -> "TimeoutPolicy"
+    ResilienceKind.BULKHEAD -> "BulkheadPolicy"
+    ResilienceKind.CIRCUIT_BREAKER -> "CircuitBreakerPolicy"
 }
 
 private fun checkNamedType(
@@ -90,6 +131,18 @@ private fun requireType(
     val type = checkExpression(expression)
     if (type != KobolType.UnknownType && !predicate(type)) {
         error(code, "$label must be TEXT, got $type", expression.pos)
+    }
+}
+
+private fun requireText(
+    code: String,
+    expression: Expression,
+    checkExpression: (Expression) -> KobolType,
+    error: (String, String, SourcePosition) -> Unit,
+) {
+    val type = checkExpression(expression)
+    if (type !is KobolType.TextType && type != KobolType.UnknownType) {
+        error(code, "REQUIRE SCOPE scope must be TEXT, got $type", expression.pos)
     }
 }
 

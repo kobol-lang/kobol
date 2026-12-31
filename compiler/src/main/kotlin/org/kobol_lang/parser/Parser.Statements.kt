@@ -423,7 +423,55 @@ internal fun Parser.parseOpenStatement(): Statement {
             match(EXTEND) -> FileMode.EXTEND
             else -> throw error("Expected INPUT, OUTPUT, or EXTEND")
         }
+
         return OpenStatement(name, mode, p)
+    }
+
+internal fun Parser.parseCryptoFileStatement(decrypt: Boolean): Statement {
+            val p = currentPos()
+            advance()
+            if (!matchKeywordValue("FILE")) {
+                throw error("Expected FILE after ${if (decrypt) "DECRYPT" else "ENCRYPT"}")
+            }
+            val inputPath = parseAddExpr()
+            if (!match(USING)) throw error("Expected USING after file path")
+            if (!match(KEY) && !matchKeywordValue("KEY")) throw error("Expected KEY after USING")
+            val keyName = parseAddExpr()
+            expectKeyword("MECHANISM", "Expected MECHANISM after key name")
+            val mechanismToken = expectIdent("Expected one of CLASSICAL, HYBRID-PQC, or PQC-ONLY")
+            val mechanism = when (mechanismToken.uppercase()) {
+                "CLASSICAL" -> CryptoMechanismSyntax.CLASSICAL
+                "HYBRID-PQC" -> CryptoMechanismSyntax.HYBRID_PQC
+                "PQC-ONLY" -> CryptoMechanismSyntax.PQC_ONLY
+                else -> throw error("Unknown crypto mechanism '$mechanismToken'")
+            }
+            val policy = if (matchKeywordValue("POLICY")) {
+                when (val policyToken = expectIdent("Expected crypto policy name").uppercase()) {
+                    "REQUIRE-CLASSICAL" -> CryptoPolicySyntax.REQUIRE_CLASSICAL
+                    "REQUIRE-HYBRID" -> CryptoPolicySyntax.REQUIRE_HYBRID
+                    "ALLOW-CLASSICAL-FALLBACK" -> CryptoPolicySyntax.ALLOW_CLASSICAL_FALLBACK
+                    "REQUIRE-PQC" -> CryptoPolicySyntax.REQUIRE_PQC
+                    else -> throw error("Unknown crypto policy '$policyToken'")
+                }
+            } else when (mechanism) {
+                CryptoMechanismSyntax.CLASSICAL -> CryptoPolicySyntax.REQUIRE_CLASSICAL
+                CryptoMechanismSyntax.HYBRID_PQC -> CryptoPolicySyntax.REQUIRE_HYBRID
+                CryptoMechanismSyntax.PQC_ONLY -> CryptoPolicySyntax.REQUIRE_PQC
+            }
+            expectKeyword("PURPOSE", "Expected PURPOSE after crypto mechanism")
+            val purpose = parseAddExpr()
+            if (!match(TO)) throw error("Expected TO after crypto purpose")
+            val outputPath = parseExpression()
+            return CryptoFileStatement(
+                decrypt,
+                inputPath,
+                outputPath,
+                keyName,
+                mechanism,
+                policy,
+                purpose,
+                p,
+            )
     }
 
     // READ FileName INTO target [AT END: stmts END-READ]
@@ -517,6 +565,11 @@ internal fun Parser.parseWithStatement(): Statement {
         val resilienceKind =
             if (matchKeywordValue("RETRY")) ResilienceKind.RETRY
             else if (match(TIMEOUT)) ResilienceKind.TIMEOUT
+            else if (matchKeywordValue("BULKHEAD")) ResilienceKind.BULKHEAD
+            else if (matchKeywordValue("CIRCUIT")) {
+                expectKeyword("BREAKER", "Expected BREAKER after CIRCUIT")
+                ResilienceKind.CIRCUIT_BREAKER
+            }
             else null
         if (resilienceKind != null) {
             val kind = resilienceKind
@@ -524,9 +577,19 @@ internal fun Parser.parseWithStatement(): Statement {
             expect(USING, "Expected USING after resilience call name")
             val runtime = parseExpression()
             val policy = if (matchKeywordValue("POLICY")) parseExpression() else null
+            if (kind == ResilienceKind.BULKHEAD || kind == ResilienceKind.CIRCUIT_BREAKER) {
+                if (policy == null) {
+                    throw error("Expected POLICY for ${if (kind == ResilienceKind.BULKHEAD) "BULKHEAD" else "CIRCUIT BREAKER"}")
+                }
+            }
             expect(COLON, "Expected ':' after resilience runtime")
             val body = parseBlock()
-            val terminator = if (kind == ResilienceKind.RETRY) "END-RETRY" else "END-TIMEOUT"
+            val terminator = when (kind) {
+                ResilienceKind.RETRY -> "END-RETRY"
+                ResilienceKind.TIMEOUT -> "END-TIMEOUT"
+                ResilienceKind.BULKHEAD -> "END-BULKHEAD"
+                ResilienceKind.CIRCUIT_BREAKER -> "END-CIRCUIT"
+            }
             expectKeyword(terminator, "Expected $terminator after resilience block")
             return ResilienceBlockStatement(kind, name, runtime, policy, body, p)
         }

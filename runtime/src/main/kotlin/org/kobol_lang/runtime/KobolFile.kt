@@ -251,7 +251,7 @@ object KobolFiles {
         val file = KobolSequentialFile(
             dataPath(name, format), KobolFileMode.INPUT, fmt(format), recordClass as Class<Any>,
         )
-        return file.readAll()
+        return file.readAll().onEach(::openSensitiveFields)
     }
 
     /** Open a file for OPEN/WRITE/CLOSE statements; stored in the registry under [name]. */
@@ -276,12 +276,41 @@ object KobolFiles {
     fun write(name: String, record: Any) {
         val file = openFiles[name]
             ?: throw KobolException.IoException("File '$name' is not open for writing")
-        file.write(record)
+        file.write(protectSensitiveFields(record))
     }
 
     /** Close and forget a previously OPENed file. */
     @JvmStatic
     fun closeFile(name: String) {
         openFiles.remove(name)?.close()
+    }
+
+    private fun protectSensitiveFields(record: Any): Any {
+        val method = record.javaClass.methods.firstOrNull {
+            it.name == "__kobolProtectSensitiveFields" && it.parameterCount == 0
+        } ?: return record
+        val copyMethod = record.javaClass.methods.firstOrNull {
+            it.name == "copy" && it.parameterCount == 0
+        } ?: throw KobolException.IoException(
+            "Sensitive record must provide copy() for protected file output"
+        )
+        return try {
+            val copy = copyMethod.invoke(record)
+            method.invoke(copy)
+            copy
+        } catch (failure: java.lang.reflect.InvocationTargetException) {
+            throw failure.cause ?: failure
+        }
+    }
+
+    private fun openSensitiveFields(record: Any) {
+        val method = record.javaClass.methods.firstOrNull {
+            it.name == "__kobolOpenSensitiveFields" && it.parameterCount == 0
+        } ?: return
+        try {
+            method.invoke(record)
+        } catch (failure: java.lang.reflect.InvocationTargetException) {
+            throw failure.cause ?: failure
+        }
     }
 }

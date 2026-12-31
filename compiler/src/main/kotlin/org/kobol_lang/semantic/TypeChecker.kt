@@ -245,6 +245,21 @@ class TypeChecker(
                     error("E013", "Duplicate field '${f.name}' in RECORD '${rec.name}'", f.pos); continue
                 }
                 fields[f.name] = toKobolType(f.type)
+                if (f.type is TypeSpec.TextType && f.type.encryptedMechanism != null) {
+                    val mechanism = f.type.encryptedMechanism
+                    val policy = f.type.encryptionPolicy ?: "REQUIRE-HYBRID"
+                    val supported = (mechanism == "HYBRID-PQC" &&
+                        policy == "REQUIRE-HYBRID") ||
+                        (mechanism == "CLASSICAL" &&
+                            policy == "REQUIRE-CLASSICAL")
+                    if (!supported) {
+                        error(
+                            "E294",
+                            "Encrypted field '${f.name}' requires HYBRID-PQC / REQUIRE-HYBRID or CLASSICAL / REQUIRE-CLASSICAL",
+                            f.pos,
+                        )
+                    }
+                }
                 for (cond in f.conditions) conditions[cond.name] = f.name
             }
             symbols.define(Symbol.RecordSymbol(rec.name, fields, conditions, rec.pos))
@@ -481,6 +496,21 @@ class TypeChecker(
                 ::isMeter,
                 ::error,
             )
+            is CheckHealthStatement -> checkHealth(
+                stmt,
+                ::checkExpr,
+                ::resolveRefType,
+                { isApiType(it, "org/kobol_lang/observe/HealthRegistry") },
+                { isApiType(it, "org/kobol_lang/observe/HealthReport") },
+                ::error,
+            )
+            is WriteAuditStatement -> checkWriteAudit(
+                stmt,
+                ::checkExpr,
+                { isApiType(it, "org/kobol_lang/observe/AuditEvent") },
+                { isApiType(it, "org/kobol_lang/observe/AuditSink") },
+                ::error,
+            )
             is TransactionStatement -> checkTransaction(
                 stmt,
                 ::checkExpr,
@@ -553,6 +583,21 @@ class TypeChecker(
                 { isApiType(it, "org/kobol_lang/api/openapi/OpenApiGenerator") },
                 ::error,
             )
+            is RequireScopeStatement -> checkRequireScope(
+                stmt,
+                ::checkExpr,
+                { isApiType(it, "org/kobol_lang/api/security/SecurityPrincipal") },
+                ::error,
+            )
+            is CheckCorsStatement -> checkCors(
+                stmt,
+                ::checkExpr,
+                ::resolveRefType,
+                { isApiType(it, "org/kobol_lang/api/security/CorsRequest") },
+                { isApiType(it, "org/kobol_lang/api/security/CorsPolicy") },
+                { isApiType(it, "org/kobol_lang/api/security/CorsDecision") },
+                ::error,
+            )
             is ResilienceBlockStatement -> checkResilienceBlock(
                 stmt,
                 ::checkExpr,
@@ -563,8 +608,12 @@ class TypeChecker(
                         it,
                         if (stmt.kind == ResilienceKind.RETRY)
                             "org/kobol_lang/resilience/RetryPolicy"
+                        else if (stmt.kind == ResilienceKind.TIMEOUT)
+                            "org/kobol_lang/resilience/TimeoutPolicy"
+                        else if (stmt.kind == ResilienceKind.BULKHEAD)
+                            "org/kobol_lang/resilience/BulkheadPolicy"
                         else
-                            "org/kobol_lang/resilience/TimeoutPolicy",
+                            "org/kobol_lang/resilience/CircuitBreakerPolicy",
                     )
                 },
                 ::error,
@@ -632,6 +681,13 @@ class TypeChecker(
             }
             is StopRunStatement  -> stmt.exitCode?.let { checkExpr(it) }
             is OpenStatement     -> resolveOrError(stmt.fileName, stmt.pos)
+            is CryptoFileStatement -> {
+                checkCryptoFileExpr(stmt.inputPath, "input path")
+                checkCryptoFileExpr(stmt.outputPath, "output path")
+                checkCryptoFileExpr(stmt.keyName, "key name")
+                checkCryptoFileExpr(stmt.purpose, "purpose")
+                checkCryptoSelection(stmt.mechanism, stmt.policy, stmt.pos)
+            }
             is ReadStatement     -> { resolveOrError(stmt.fileName, stmt.pos); stmt.atEnd?.let { checkBlock(it, returnType) } }
             is WriteStatement    -> resolveOrError(stmt.fileName, stmt.pos)
             is WriteJsonStatement -> {
@@ -842,6 +898,70 @@ class TypeChecker(
                 val existing = symbols.resolve(stmt.giving.parts[0])
                 if (existing == null)
                     symbols.define(Symbol.Variable(stmt.giving.parts[0], KobolType.IntegerType, mutable = true, pos = stmt.pos))
+            }
+            is SaveRecordStatement -> {
+                val recordType = checkExpr(stmt.record)
+                val storeType = checkExpr(stmt.store)
+                checkAggregateStoreType(storeType, stmt.store.pos)
+                stmt.giving?.let { giving ->
+                    val existing = symbols.resolve(giving.parts[0])
+                    if (existing == null) {
+                        symbols.define(
+                            Symbol.Variable(
+                                giving.parts[0],
+                                recordType,
+                                mutable = true,
+                                pos = stmt.pos,
+                            ),
+                        )
+                    } else {
+                        val targetType = rootSymbolType(existing)
+                        if (!recordType.isAssignableTo(targetType)) {
+                            error("E233", "Cannot SAVE RECORD result $recordType to $targetType", giving.pos)
+                        }
+                    }
+                }
+            }
+            is FindRecordStatement -> {
+                checkExpr(stmt.id)
+                val storeType = checkExpr(stmt.store)
+                checkAggregateStoreType(storeType, stmt.store.pos)
+                val existing = symbols.resolve(stmt.giving.parts[0])
+                val optionalType = KobolType.JavaObjectType("java.util.Optional")
+                if (existing == null) {
+                    symbols.define(
+                        Symbol.Variable(
+                            stmt.giving.parts[0],
+                            optionalType,
+                            mutable = true,
+                            pos = stmt.pos,
+                        ),
+                    )
+                } else if (!optionalType.isAssignableTo(rootSymbolType(existing))) {
+                    error(
+                        "E234",
+                        "FIND RECORD GIVING target must accept JAVA-OBJECT",
+                        stmt.giving.pos,
+                    )
+                }
+            }
+            is DeleteRecordStatement -> {
+                checkExpr(stmt.id)
+                val storeType = checkExpr(stmt.store)
+                checkAggregateStoreType(storeType, stmt.store.pos)
+                stmt.version?.let {
+                    val versionType = checkExpr(it)
+                    if (versionType !is KobolType.IntegerType &&
+                        versionType !is KobolType.SmallIntType &&
+                        versionType !is KobolType.UnknownType
+                    ) {
+                        error(
+                            "E235",
+                            "DELETE RECORD VERSION must be INTEGER, got $versionType",
+                            it.pos,
+                        )
+                    }
+                }
             }
 
             // ── Group 14: Cache / key-value store ────────────────────────────
@@ -1391,6 +1511,15 @@ class TypeChecker(
     private fun isTransactionRuntime(type: KobolType): Boolean =
         isRulesSubtype(type, "org/kobol_lang/data/TransactionRuntime")
 
+    private fun checkAggregateStoreType(type: KobolType, pos: SourcePosition) {
+        if (type != KobolType.UnknownType &&
+            interopResolver != null &&
+            !isRulesSubtype(type, "org/kobol_lang/data/AggregateStore")
+        ) {
+            error("E236", "Expected AggregateStore, got $type", pos)
+        }
+    }
+
     private fun isMessageEnvelope(type: KobolType): Boolean =
         isRulesSubtype(type, "org/kobol_lang/messaging/MessageEnvelope")
 
@@ -1442,6 +1571,44 @@ class TypeChecker(
         val t = inferType(expr)
         exprTypes[expr] = t
         return t
+    }
+
+    private fun checkCryptoFileExpr(expr: Expression, label: String) {
+        val type = checkExpr(expr)
+        if (type !is KobolType.TextType && type !is KobolType.UnknownType) {
+            error("E295", "Crypto file $label must be TEXT, got $type", expr.pos)
+        }
+    }
+
+    private fun checkCryptoSelection(
+        mechanism: CryptoMechanismSyntax,
+        policy: CryptoPolicySyntax,
+        pos: SourcePosition,
+    ) {
+        val compatible = when (mechanism) {
+            CryptoMechanismSyntax.CLASSICAL ->
+                policy == CryptoPolicySyntax.REQUIRE_CLASSICAL
+            CryptoMechanismSyntax.HYBRID_PQC ->
+                policy in setOf(
+                    CryptoPolicySyntax.REQUIRE_HYBRID,
+                    CryptoPolicySyntax.ALLOW_CLASSICAL_FALLBACK,
+                )
+            CryptoMechanismSyntax.PQC_ONLY ->
+                policy == CryptoPolicySyntax.REQUIRE_PQC
+        }
+        if (!compatible)
+            error("E293", "Crypto policy ${policy.runtimeName} is invalid for mechanism ${mechanism.runtimeName}", pos)
+        if (!(
+                (mechanism == CryptoMechanismSyntax.CLASSICAL &&
+                    policy == CryptoPolicySyntax.REQUIRE_CLASSICAL) ||
+                (mechanism == CryptoMechanismSyntax.HYBRID_PQC &&
+                    policy == CryptoPolicySyntax.REQUIRE_HYBRID)
+                ||
+                (mechanism == CryptoMechanismSyntax.PQC_ONLY &&
+                    policy == CryptoPolicySyntax.REQUIRE_PQC)
+            )) {
+            error("E294", "Crypto selection ${mechanism.runtimeName}/${policy.runtimeName} is reserved but not implemented", pos)
+        }
     }
 
     private fun inferType(expr: Expression): KobolType = when (expr) {
@@ -1529,6 +1696,71 @@ class TypeChecker(
         }
 
         is CallExpr -> inferCallExprType(expr)
+
+        is CryptoExpr -> {
+            val valueType = checkExpr(expr.value)
+            val keyType = checkExpr(expr.keyName)
+            val purposeType = checkExpr(expr.purpose)
+            if (valueType !is KobolType.TextType &&
+                valueType !is KobolType.BytesType &&
+                valueType !is KobolType.UnknownType)
+                error("E290", "${if (expr.decrypt) "DECRYPT" else "ENCRYPT"} value must be TEXT or BYTES, got $valueType", expr.value.pos)
+            if (keyType !is KobolType.TextType && keyType !is KobolType.UnknownType)
+                error("E291", "Crypto key name must be TEXT, got $keyType", expr.keyName.pos)
+            if (purposeType !is KobolType.TextType && purposeType !is KobolType.UnknownType)
+                error("E292", "Crypto purpose must be TEXT, got $purposeType", expr.purpose.pos)
+            val compatible = when (expr.mechanism) {
+                CryptoMechanismSyntax.CLASSICAL ->
+                    expr.policy == CryptoPolicySyntax.REQUIRE_CLASSICAL
+                CryptoMechanismSyntax.HYBRID_PQC ->
+                    expr.policy in setOf(
+                        CryptoPolicySyntax.REQUIRE_HYBRID,
+                        CryptoPolicySyntax.ALLOW_CLASSICAL_FALLBACK,
+                    )
+                CryptoMechanismSyntax.PQC_ONLY ->
+                    expr.policy == CryptoPolicySyntax.REQUIRE_PQC
+            }
+            if (!compatible)
+                error("E293", "Crypto policy ${expr.policy.runtimeName} is invalid for mechanism ${expr.mechanism.runtimeName}", expr.pos)
+            if (!(
+                    (expr.mechanism == CryptoMechanismSyntax.CLASSICAL &&
+                        expr.policy == CryptoPolicySyntax.REQUIRE_CLASSICAL) ||
+                    (expr.mechanism == CryptoMechanismSyntax.HYBRID_PQC &&
+                        expr.policy == CryptoPolicySyntax.REQUIRE_HYBRID)
+                    ||
+                    (expr.mechanism == CryptoMechanismSyntax.PQC_ONLY &&
+                        expr.policy == CryptoPolicySyntax.REQUIRE_PQC)
+                )) {
+                error("E294", "Crypto selection ${expr.mechanism.runtimeName}/${expr.policy.runtimeName} is reserved but not implemented", expr.pos)
+            }
+            if (valueType is KobolType.BytesType) KobolType.BytesType else KobolType.TextType(null)
+        }
+
+        is CryptoSignExpr -> {
+            listOf(
+                expr.content to "document",
+                expr.keyName to "key name",
+                expr.purpose to "purpose",
+            ).forEach { (value, label) ->
+                val type = checkExpr(value)
+                if (type !is KobolType.TextType &&
+                    type !is KobolType.UnknownType) {
+                    error(
+                        "E296",
+                        "Crypto signature $label must be TEXT, got $type",
+                        value.pos,
+                    )
+                }
+            }
+            expr.signature?.let {
+                val signatureType = checkExpr(it)
+                if (signatureType !is KobolType.TextType &&
+                    signatureType !is KobolType.UnknownType) {
+                    error("E297", "Signature must be TEXT, got $signatureType", it.pos)
+                }
+            }
+            if (expr.verify) KobolType.BooleanType else KobolType.TextType(null)
+        }
 
         is NamedArgument -> checkExpr(expr.value)
 
@@ -1973,6 +2205,7 @@ class TypeChecker(
         is TypeSpec.DecimalType  -> KobolType.DecimalType(spec.precision, spec.scale)
         is TypeSpec.MoneyType    -> KobolType.MoneyType(spec.precision, spec.scale)
         is TypeSpec.TextType     -> KobolType.TextType(spec.maxLength)
+        is TypeSpec.BytesType    -> KobolType.BytesType
         is TypeSpec.ListOf       -> KobolType.ListType(toKobolType(spec.elementType))
         is TypeSpec.MapOf        -> KobolType.MapType(toKobolType(spec.keyType), toKobolType(spec.valueType))
         is TypeSpec.FutureOf     -> KobolType.FutureType(toKobolType(spec.elementType))

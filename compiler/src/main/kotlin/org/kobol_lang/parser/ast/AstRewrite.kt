@@ -34,5 +34,22 @@ fun rewriteBareFieldRefs(expr: Expression, fieldNames: Set<String>, prefix: List
             rewriteBareFieldRefs(expr.index, fieldNames, prefix),
             expr.pos,
         )
+        is CryptoExpr -> CryptoExpr(
+            expr.decrypt,
+            rewriteBareFieldRefs(expr.value, fieldNames, prefix),
+            rewriteBareFieldRefs(expr.keyName, fieldNames, prefix),
+            expr.mechanism,
+            expr.policy,
+            rewriteBareFieldRefs(expr.purpose, fieldNames, prefix),
+            expr.pos,
+        )
+        is CryptoSignExpr -> CryptoSignExpr(
+            expr.verify,
+            rewriteBareFieldRefs(expr.content, fieldNames, prefix),
+            expr.signature?.let { rewriteBareFieldRefs(it, fieldNames, prefix) },
+            rewriteBareFieldRefs(expr.keyName, fieldNames, prefix),
+            rewriteBareFieldRefs(expr.purpose, fieldNames, prefix),
+            expr.pos,
+        )
         else -> expr
     }

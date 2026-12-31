@@ -1064,8 +1064,21 @@ private val KEYWORD_DOC = mapOf(
     "REJECT MESSAGE" to "Send the current message to terminal dead-letter handling",
     "AUTHENTICATE TOKEN" to "Validate one access token with the configured token port",
     "GENERATE OPENAPI" to "Generate OpenAPI text from typed metadata and an endpoint catalog",
+    "REQUIRE SCOPE" to "Require one scope on an authenticated principal; missing scope throws an explicit security error",
+    "CHECK CORS" to "Evaluate one CORS request; inspect the typed decision before sending response headers",
+    "CHECK HEALTH" to "Run every registered health probe; the report exposes the worst status without hiding probe failures",
+    "WRITE AUDIT" to "Record one sanitized typed audit event; never place secrets, tokens, or credentials in attributes",
     "WITH RETRY" to "Run one explicit body through a retry boundary",
     "WITH TIMEOUT" to "Run one explicit body through a timeout boundary",
+    "WITH BULKHEAD" to "Run one body through an explicitly named and sized concurrency boundary",
+    "WITH CIRCUIT BREAKER" to "Run one body through an explicitly named breaker; use policy and fallback intentionally",
+    "ENCRYPT" to "Protect TEXT, BYTES, or a file; always supply typed mechanism, policy, named key, and authenticated purpose",
+    "DECRYPT" to "Open authenticated protected data; wrong mechanism, policy, purpose, key, or tag fails",
+    "HYBRID-PQC" to "ML-KEM-768 plus X25519 key establishment; AES-256-GCM protects content",
+    "REQUIRE-HYBRID" to "Fail if hybrid PQC protection cannot be used; no silent fallback",
+    "MD5" to "Legacy compatibility only; use SHA-256 for new hashes and never for security integrity",
+    "SIGN DOCUMENT" to "Create a hybrid ECDSA + ML-DSA-65 signature with a named signing key",
+    "VERIFY DOCUMENT" to "Verify that both classical and post-quantum signatures are valid",
 )
 
 /**
@@ -1081,8 +1094,13 @@ private val CONTEXTUAL_KEYWORDS = listOf(
     "JOB", "SCHEDULE", "EVERY", "EVALUATE", "POLICY",
     "OPERATION", "METRIC", "DESCRIPTION", "TRANSACTION", "PUBLISH",
     "CONSUME", "RETRY", "REJECT", "MESSAGE", "AUTHENTICATE", "TOKEN",
+    "REQUIRE", "CHECK", "CORS", "HEALTH", "AUDIT",
     "GENERATE", "OPENAPI", "END-RETRY", "END-TIMEOUT",
+    "BULKHEAD", "CIRCUIT", "BREAKER", "END-BULKHEAD", "END-CIRCUIT",
     "GIVEN", "THEN",
+    // cryptography expressions (§19.3)
+    "BYTES", "MECHANISM", "PURPOSE", "CLASSICAL", "HYBRID-PQC", "PQC-ONLY",
+    "REQUIRE-CLASSICAL", "REQUIRE-HYBRID", "ALLOW-CLASSICAL-FALLBACK", "REQUIRE-PQC",
     // arithmetic rounding / precision presets (§12.4)
     "DECIMAL32", "DECIMAL64", "DECIMAL128", "UNLIMITED",
     "HALF-UP", "HALF-EVEN", "HALF-DOWN", "CEILING", "FLOOR",
@@ -1111,4 +1129,6 @@ private val CONTEXTUAL_KEYWORDS = listOf(
  * completion order.
  */
 internal val KOBOL_KEYWORDS: List<String> =
-    (Lexer.KEYWORDS.keys + CONTEXTUAL_KEYWORDS).distinct().sorted()
+    (Lexer.KEYWORDS.keys + KEYWORD_DOC.keys + CONTEXTUAL_KEYWORDS)
+        .distinct()
+        .sorted()

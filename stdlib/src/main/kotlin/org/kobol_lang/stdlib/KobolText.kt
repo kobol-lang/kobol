@@ -85,7 +85,10 @@ object KobolText {
 
     /**
      * Compute the cryptographic hash of [value] using the given [algorithm]
-     * (e.g. "SHA-256", "SHA-512", "MD5") and return the lowercase hex string.
+     * (e.g. "SHA-256", "SHA-512") and return the lowercase hex string.
+     *
+     * Use SHA-256 or stronger for new fingerprints. MD5 is accepted only for
+     * legacy compatibility, never passwords, signatures, or tamper detection.
      *
      * Usage from Kobol:
      *   CALL kobol.text.hash USING myText, "SHA-256" GIVING hashResult

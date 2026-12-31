@@ -136,6 +136,35 @@ internal fun AsmEmitter.emitOpen(ctx: MethodContext, stmt: OpenStatement) {
             "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Class;)V", false)
     }
 
+    internal fun AsmEmitter.emitCryptoFile(ctx: MethodContext, stmt: CryptoFileStatement) {
+        val mv = ctx.mv
+        mv.visitFieldInsn(
+            GETSTATIC,
+            "org/kobol_lang/crypto/CryptoMechanism",
+            stmt.mechanism.runtimeName,
+            "Lorg/kobol_lang/crypto/CryptoMechanism;",
+        )
+        mv.visitFieldInsn(
+            GETSTATIC,
+            "org/kobol_lang/crypto/CryptoPolicy",
+            stmt.policy.runtimeName,
+            "Lorg/kobol_lang/crypto/CryptoPolicy;",
+        )
+        emitExpr(ctx, stmt.keyName)
+        emitExpr(ctx, stmt.inputPath)
+        emitExpr(ctx, stmt.outputPath)
+        emitExpr(ctx, stmt.purpose)
+        mv.visitMethodInsn(
+            INVOKESTATIC,
+            "org/kobol_lang/crypto/KobolCryptoRuntime",
+            if (stmt.decrypt) "decryptFile" else "encryptFile",
+            "(Lorg/kobol_lang/crypto/CryptoMechanism;" +
+                "Lorg/kobol_lang/crypto/CryptoPolicy;" +
+                "Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+            false,
+        )
+    }
+
 internal fun AsmEmitter.emitWrite(ctx: MethodContext, stmt: WriteStatement) {
         val decl = fileDecls[stmt.fileName.uppercase()] ?: return
         val mv = ctx.mv

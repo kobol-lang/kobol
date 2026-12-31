@@ -2,6 +2,7 @@ package org.kobol_lang.integration
 
 import org.kobol_lang.CompilerOptions
 import org.kobol_lang.compileFile
+import org.kobol_lang.data.TestAggregateStore
 import org.kobol_lang.semantic.ModuleRegistry
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -73,6 +74,41 @@ class JvmIntegrationTest {
             System.setOut(saved)
             loader.close()
         }
+    }
+
+    @Test fun `aggregate record terms invoke AggregateStore without retry`() {
+        TestAggregateStore.stored = null
+        TestAggregateStore.deletedVersion = -1
+        val out = compileAndRun(
+            """
+            PROGRAM Aggregate-Run
+            IMPORT org.kobol_lang.data.TestAggregateStore
+            RECORD Account:
+              id : INTEGER
+              name : TEXT
+            END-RECORD
+            DATA:
+              store : TestAggregateStore = NEW TestAggregateStore
+              acct : Account
+            PROCEDURE Main:
+              MOVE 7 TO acct.id
+              MOVE "before" TO acct.name
+              PERFORM StoreAccount USING store, acct
+              MOVE "after" TO acct.name
+            END-PROCEDURE
+            PROCEDURE StoreAccount USING target-store : TestAggregateStore, account : Account:
+              SAVE RECORD account USING target-store GIVING saved-account
+              FIND RECORD 7 USING target-store GIVING found
+              DISPLAY found
+              DELETE RECORD 7 USING target-store VERSION 3
+            END-PROCEDURE
+            """,
+            "Aggregate-Run",
+        )
+
+        assertTrue(out.contains("Optional[ACCOUNT{ID=7, NAME=before}]"), out)
+        assertEquals(3L, TestAggregateStore.deletedVersion)
+        assertEquals(7L, TestAggregateStore.deletedId)
     }
 
     @Test fun `DEFINE FLOW lowers to immutable kobol flow definition`() {
@@ -159,6 +195,46 @@ class JvmIntegrationTest {
                     ".on(\"New\", \"Finish\", \"Done\").build()",
             ),
         )
+    }
+
+    @Test fun `stateful resilience blocks lower to Java8 core contracts`() {
+        val source = File(outDir, "ResilienceSource.kbl").apply {
+            writeText("""
+                PROGRAM ResilienceSource
+                IMPORT org.kobol_lang.resilience.Resilience
+                IMPORT org.kobol_lang.resilience.BulkheadPolicy
+                IMPORT org.kobol_lang.resilience.CircuitBreakerPolicy
+                DATA:
+                  runtime : Resilience
+                  bulkhead-policy : BulkheadPolicy
+                  breaker-policy : CircuitBreakerPolicy
+                PROCEDURE Main:
+                  WITH BULKHEAD "payments.limit" USING runtime POLICY bulkhead-policy:
+                    DISPLAY "bounded"
+                  END-BULKHEAD
+                  WITH CIRCUIT BREAKER "payments.remote" USING runtime POLICY breaker-policy:
+                    DISPLAY "guarded"
+                  END-CIRCUIT
+                END-PROCEDURE
+            """.trimIndent())
+        }
+
+        assertTrue(
+            compileFile(
+                source,
+                CompilerOptions(source, outDir, javaSource = true),
+                ModuleRegistry(),
+            ),
+        )
+
+        val generated = File(outDir, "ResilienceSource.java").readText()
+        assertTrue(generated.contains(
+            ".bulkhead(\"payments.limit\", bulkheadPolicy).execute(() -> {",
+        ), generated)
+        assertTrue(generated.contains(
+            ".circuitBreaker(\"payments.remote\", breakerPolicy).execute(() -> {",
+        ), generated)
+        assertTrue(!generated.contains("Resilience4j"), generated)
     }
 
     @Test fun `START FLOW and SEND EVENT execute through FlowRuntime`() {

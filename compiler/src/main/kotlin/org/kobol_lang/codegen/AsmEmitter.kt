@@ -259,12 +259,144 @@ class AsmEmitter(
         // Synthetic deep-copy method for value semantics (#23): `ADD buf TO list` (and MOVE/PUT)
         // must snapshot the buffer, not alias it — recursively, so nested records don't alias either.
         emitRecordCopy(cw, name, rec)
+        emitSensitiveFieldMethods(cw, name, rec)
+        emitJdbcValuesMethod(cw, name, rec)
 
         // Synthetic boolean predicate methods for each CONDITION (e.g. HighValue WHEN balance > 50000)
         emitRecordConditionMethods(cw, rec, outerName)
 
         cw.visitEnd()
         return cw.toByteArray()
+    }
+
+    private fun emitJdbcValuesMethod(
+        cw: ClassWriter,
+        owner: String,
+        rec: RecordDecl,
+    ) {
+        val method = cw.visitMethod(
+            ACC_PUBLIC,
+            "__kobolJdbcValues",
+            "()[Ljava/lang/Object;",
+            null,
+            null,
+        )
+        method.visitCode()
+        method.visitLdcInsn(rec.fields.size)
+        method.visitTypeInsn(ANEWARRAY, "java/lang/Object")
+        rec.fields.forEachIndexed { index, field ->
+            method.visitInsn(DUP)
+            method.visitLdcInsn(index)
+            method.visitVarInsn(ALOAD, 0)
+            method.visitFieldInsn(
+                GETFIELD,
+                owner,
+                javaIdent(field.name),
+                jvmDescriptor(checker.toKobolType(field.type)),
+            )
+            boxValue(method, checker.toKobolType(field.type))
+            method.visitInsn(AASTORE)
+        }
+        method.visitInsn(ARETURN)
+        method.visitMaxs(0, 0)
+        method.visitEnd()
+    }
+
+    private fun emitSensitiveFieldMethods(
+        cw: ClassWriter,
+        owner: String,
+        rec: RecordDecl,
+    ) {
+        val sensitive = rec.fields.filter {
+            it.type is TypeSpec.TextType &&
+                (it.type.encryptedMechanism != null || it.type.encryptedAlg != null)
+        }
+        if (sensitive.isEmpty()) return
+
+        emitSensitiveFieldMethod(cw, owner, sensitive, protect = true)
+        emitSensitiveFieldMethod(cw, owner, sensitive, protect = false)
+    }
+
+    private fun emitSensitiveFieldMethod(
+        cw: ClassWriter,
+        owner: String,
+        fields: List<FieldDecl>,
+        protect: Boolean,
+    ) {
+        val method = cw.visitMethod(
+            ACC_PUBLIC,
+            if (protect) "__kobolProtectSensitiveFields" else "__kobolOpenSensitiveFields",
+            "()V",
+            null,
+            null,
+        )
+        method.visitCode()
+        if (fields.any {
+                val type = it.type as TypeSpec.TextType
+                type.encryptedMechanism == null && type.encryptedAlg != null
+            }) {
+            method.visitTypeInsn(NEW, "java/lang/IllegalStateException")
+            method.visitInsn(DUP)
+            method.visitLdcInsn(
+                "Legacy algorithm-based sensitive persistence is not supported; use MECHANISM and KEY",
+            )
+            method.visitMethodInsn(
+                INVOKESPECIAL,
+                "java/lang/IllegalStateException",
+                "<init>",
+                "(Ljava/lang/String;)V",
+                false,
+            )
+            method.visitInsn(ATHROW)
+            method.visitMaxs(0, 0)
+            method.visitEnd()
+            return
+        }
+        for (field in fields) {
+            val type = field.type as TypeSpec.TextType
+            method.visitVarInsn(ALOAD, 0)
+            method.visitFieldInsn(
+                GETSTATIC,
+                "org/kobol_lang/crypto/CryptoMechanism",
+                type.encryptedMechanism!!.replace('-', '_'),
+                "Lorg/kobol_lang/crypto/CryptoMechanism;",
+            )
+            method.visitFieldInsn(
+                GETSTATIC,
+                "org/kobol_lang/crypto/CryptoPolicy",
+                (type.encryptionPolicy ?: "REQUIRE_HYBRID").replace('-', '_'),
+                "Lorg/kobol_lang/crypto/CryptoPolicy;",
+            )
+            method.visitLdcInsn(type.encryptKey)
+            method.visitVarInsn(ALOAD, 0)
+            method.visitFieldInsn(
+                GETFIELD,
+                owner,
+                javaIdent(field.name),
+                "L$STRING;",
+            )
+            val purpose = (type.encryptionPurpose as Literal).value.toString()
+            method.visitLdcInsn(purpose)
+            method.visitMethodInsn(
+                INVOKESTATIC,
+                "org/kobol_lang/crypto/KobolCryptoRuntime",
+                if (protect) "protect" else "open",
+                "(Lorg/kobol_lang/crypto/CryptoMechanism;" +
+                    "Lorg/kobol_lang/crypto/CryptoPolicy;" +
+                    "Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)" +
+                    "Ljava/lang/String;",
+                false,
+            )
+            method.visitFieldInsn(
+                PUTFIELD,
+                owner,
+                javaIdent(field.name),
+                "L$STRING;",
+            )
+        }
+        method.visitInsn(RETURN)
+        method.visitMaxs(0, 0)
+        method.visitEnd()
     }
 
     /**
@@ -663,8 +795,8 @@ class AsmEmitter(
             emitAsyncProcedure(cw, proc, owner, isExported)
             return
         }
-        val retDesc = if (proc.returnType != null) jvmDescriptor(checker.toKobolType(proc.returnType)) else "V"
-        val paramDescs = proc.params.joinToString("") { jvmDescriptor(checker.toKobolType(it.type)) }
+        val retDesc = if (proc.returnType != null) recDesc(owner, checker.toKobolType(proc.returnType)) else "V"
+        val paramDescs = proc.params.joinToString("") { recDesc(owner, checker.toKobolType(it.type)) }
         val desc = "($paramDescs)$retDesc"
 
         val access = if (isExported) ACC_PUBLIC or ACC_STATIC else ACC_PRIVATE or ACC_STATIC
@@ -698,8 +830,8 @@ class AsmEmitter(
      *  3. `<name>(params)CompletableFuture`  — creates CF, starts virtual thread, returns CF
      */
     private fun emitAsyncProcedure(cw: ClassWriter, proc: ProcedureDecl, owner: String, isExported: Boolean) {
-        val bodyRetDesc  = if (proc.returnType != null) jvmDescriptor(checker.toKobolType(proc.returnType)) else "V"
-        val paramDescs   = proc.params.joinToString("") { jvmDescriptor(checker.toKobolType(it.type)) }
+        val bodyRetDesc  = if (proc.returnType != null) recDesc(owner, checker.toKobolType(proc.returnType)) else "V"
+        val paramDescs   = proc.params.joinToString("") { recDesc(owner, checker.toKobolType(it.type)) }
 
         // ---------- 1. Body method ----------
         val bodyName = "__asyncBody_${javaIdent(proc.name)}"
@@ -906,6 +1038,7 @@ class AsmEmitter(
             is ServerStatement   -> emitServer(ctx, stmt)
             is RespondStatement  -> emitRespond(ctx, stmt)
             is OpenStatement  -> emitOpen(ctx, stmt)
+            is CryptoFileStatement -> emitCryptoFile(ctx, stmt)
             is WriteStatement -> emitWrite(ctx, stmt)
             is CloseStatement -> emitClose(ctx, stmt)
             is ReadStatement  -> {
@@ -1015,6 +1148,8 @@ class AsmEmitter(
             is EvaluatePolicyStatement -> emitEvaluatePolicy(ctx, stmt)
             is WithOperationStatement -> emitWithOperation(ctx, stmt)
             is RecordMetricStatement -> emitRecordMetric(ctx, stmt)
+            is CheckHealthStatement -> emitCheckHealth(ctx, stmt)
+            is WriteAuditStatement -> emitWriteAudit(ctx, stmt)
             is TransactionStatement -> emitTransaction(ctx, stmt)
             is PublishMessageStatement -> emitPublishMessage(ctx, stmt)
             is ConsumeMessageStatement -> emitConsumeMessage(ctx, stmt)
@@ -1022,6 +1157,8 @@ class AsmEmitter(
             is RejectMessageStatement -> emitRejectMessage(ctx)
             is AuthenticateTokenStatement -> emitAuthenticateToken(ctx, stmt)
             is GenerateOpenApiStatement -> emitGenerateOpenApi(ctx, stmt)
+            is RequireScopeStatement -> emitRequireScope(ctx, stmt)
+            is CheckCorsStatement -> emitCheckCors(ctx, stmt)
             is ResilienceBlockStatement -> emitResilienceBlock(ctx, stmt)
 
             // ── Group 13: NoSQL document store ─────────────────────────────
@@ -1031,6 +1168,9 @@ class AsmEmitter(
             is NoSqlSaveStatement       -> emitNoSqlSave(ctx, stmt)
             is NoSqlDeleteStatement     -> emitNoSqlDelete(ctx, stmt)
             is NoSqlCountStatement      -> emitNoSqlCount(ctx, stmt)
+            is SaveRecordStatement      -> emitSaveRecord(ctx, stmt)
+            is FindRecordStatement      -> emitFindRecord(ctx, stmt)
+            is DeleteRecordStatement    -> emitDeleteRecord(ctx, stmt)
 
             // ── Group 14: Cache / key-value store ──────────────────────────
             is CacheConnectStatement    -> {
@@ -1098,9 +1238,17 @@ class AsmEmitter(
             is KobolType.SmallIntType -> "java/lang/Integer"
             is KobolType.BooleanType -> "java/lang/Boolean"
             is KobolType.TextType -> STRING
+            is KobolType.BytesType -> "[B"
             is KobolType.DecimalType, is KobolType.MoneyType -> BIGDECIMAL
             is KobolType.DateType -> LOCALDATE
             is KobolType.ListType -> ARRAYLIST
+            is KobolType.JavaObjectType -> {
+                val internalName = type.ownerName?.let {
+                    org.kobol_lang.semantic.resolveInteropOwner(it.split("."), importAliasMap)
+                }
+                if (internalName != null) mv.visitTypeInsn(CHECKCAST, internalName)
+                return
+            }
             is KobolType.RecordRefType -> {
                 val innerClass = owner?.let { "$it\$${javaClass(type.name)}" }
                 if (innerClass != null) { mv.visitTypeInsn(CHECKCAST, innerClass); return }

@@ -53,6 +53,7 @@ fun kobolDescriptor(type: KobolType): String = when (type) {
     is KobolType.SmallIntType   -> "I"
     is KobolType.BooleanType    -> "Z"
     is KobolType.TextType       -> "Ljava/lang/String;"
+    is KobolType.BytesType      -> "[B"
     is KobolType.DecimalType,
     is KobolType.MoneyType      -> "Ljava/math/BigDecimal;"
     is KobolType.DateType       -> "Ljava/time/LocalDate;"
@@ -89,6 +90,7 @@ fun kobolTypeFromDescriptor(desc: String): KobolType? = when (desc) {
     "Z"                            -> KobolType.BooleanType
     "D", "F"                       -> KobolType.DecimalType(10, 2)
     "Ljava/lang/String;"           -> KobolType.TextType(null)
+    "[B"                           -> KobolType.BytesType
     "Ljava/math/BigDecimal;"       -> KobolType.DecimalType(10, 2)
     "Ljava/time/LocalDate;"        -> KobolType.DateType
     "Ljava/time/LocalTime;"        -> KobolType.TimeType

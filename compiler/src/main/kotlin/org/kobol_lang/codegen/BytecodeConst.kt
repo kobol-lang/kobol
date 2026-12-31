@@ -62,7 +62,8 @@ internal val JVM_INTERFACE_TYPES = setOf(
     "java/util/List", "java/util/Map", "java/util/Set", "java/util/Collection",
     "java/util/Iterator", "java/lang/Comparable", "java/lang/Iterable",
     "java/lang/Runnable", "java/util/function/Function",
-    "org/kobol_lang/data/UnitOfWork", "org/kobol_lang/data/OutboxStore",
+    "org/kobol_lang/data/AggregateStore", "org/kobol_lang/data/UnitOfWork",
+    "org/kobol_lang/data/OutboxStore",
     "org/kobol_lang/messaging/MessagePublisher",
     "org/kobol_lang/messaging/MessageConsumer",
 )

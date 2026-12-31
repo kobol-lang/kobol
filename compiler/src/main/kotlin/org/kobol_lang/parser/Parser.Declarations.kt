@@ -157,14 +157,62 @@ internal fun Parser.parseTypeSpec(): TypeSpec {
                 // §19.3 ENCRYPTED USING <alg> KEY <var> — field-level encryption metadata.
                 var alg: String? = null
                 var key: String? = null
+                var mechanism: String? = null
+                var policy: String? = null
+                var purpose: Expression? = null
                 if (sensitive && matchKeywordValue("ENCRYPTED")) {
                     if (!match(USING)) throw error("Expected USING after ENCRYPTED")
-                    alg = parseAlgorithmName()
-                    if (!match(KEY)) throw error("Expected KEY after `ENCRYPTED USING <alg>`")
-                    key = expectIdent("Expected key variable name after KEY")
+                    if (matchKeywordValue("MECHANISM")) {
+                        mechanism = expectIdent("Expected mechanism after MECHANISM")
+                            .uppercase()
+                        if (mechanism !in setOf("CLASSICAL", "HYBRID-PQC", "PQC-ONLY")) {
+                            throw error("Unknown crypto mechanism '$mechanism'")
+                        }
+                        if (matchKeywordValue("POLICY")) {
+                            policy = expectIdent("Expected policy after POLICY").uppercase()
+                            if (policy !in setOf(
+                                    "REQUIRE-CLASSICAL",
+                                    "REQUIRE-HYBRID",
+                                    "ALLOW-CLASSICAL-FALLBACK",
+                                    "REQUIRE-PQC",
+                                )) {
+                                throw error("Unknown crypto policy '$policy'")
+                            }
+                        }
+                        policy = policy ?: when (mechanism) {
+                            "CLASSICAL" -> "REQUIRE-CLASSICAL"
+                            "HYBRID-PQC" -> "REQUIRE-HYBRID"
+                            else -> "REQUIRE-PQC"
+                        }
+                        if (!match(KEY)) throw error("Expected KEY after crypto mechanism/policy")
+                        key = if (check(STRING_LIT)) {
+                            advance().value
+                        } else {
+                            throw error("Encrypted field KEY must be a string literal")
+                        }
+                        expectKeyword("PURPOSE", "Expected PURPOSE in encrypted field declaration")
+                        if (!check(STRING_LIT)) {
+                            throw error("Encrypted field PURPOSE must be a string literal")
+                        }
+                        purpose = parseLiteral()
+                    } else {
+                        alg = parseAlgorithmName()
+                        if (!match(KEY)) throw error("Expected KEY after `ENCRYPTED USING <alg>`")
+                        key = expectIdent("Expected key variable name after KEY")
+                    }
                 }
-                TypeSpec.TextType(maxLen, sensitive, p, encryptedAlg = alg, encryptKey = key)
+                TypeSpec.TextType(
+                    maxLen,
+                    sensitive,
+                    p,
+                    encryptedAlg = alg,
+                    encryptKey = key,
+                    encryptedMechanism = mechanism,
+                    encryptionPolicy = policy,
+                    encryptionPurpose = purpose,
+                )
             }
+            matchKeywordValue("BYTES") -> TypeSpec.BytesType(p)
             match(LIST)     -> { expect(OF, "Expected OF after LIST"); TypeSpec.ListOf(parseTypeSpec(), p) }
             match(FUTURE)   -> { expect(OF, "Expected OF after FUTURE"); TypeSpec.FutureOf(parseTypeSpec(), p) }
             match(MAP)      -> {

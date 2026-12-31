@@ -39,6 +39,14 @@ internal fun Parser.parseNoSqlStatement(): Statement {
 internal fun Parser.parseNoSqlFindStatement(): Statement {
         val pos = currentPos()
         advance() // consume FIND
+        if (check(RECORD)) {
+            advance()
+            val id = parseExpression()
+            expect(USING, "Expected USING after id in FIND RECORD")
+            val store = parseReference()
+            expectKeyword("GIVING", "Expected GIVING after store in FIND RECORD")
+            return FindRecordStatement(id, store, parseReference(), pos)
+        }
         val findOne = if (peek().value.uppercase() == "ONE") { advance(); true } else false
         expect(IN, "Expected IN after FIND [ONE]")
         val collection = parseExpression()
@@ -54,6 +62,17 @@ internal fun Parser.parseNoSqlFindStatement(): Statement {
 internal fun Parser.parseNoSqlSaveStatement(): Statement {
         val pos = currentPos()
         advance() // consume SAVE
+        if (check(RECORD)) {
+            advance()
+            val record = parseReference()
+            expect(USING, "Expected USING after record in SAVE RECORD")
+            val store = parseReference()
+            val giving = if (peek().value.uppercase() == "GIVING") {
+                advance()
+                parseReference()
+            } else null
+            return SaveRecordStatement(record, store, giving, pos)
+        }
         expect(TO, "Expected TO after SAVE")
         val collection = parseExpression()
         expect(USING, "Expected USING after collection in SAVE")
@@ -68,6 +87,17 @@ internal fun Parser.parseNoSqlSaveStatement(): Statement {
 internal fun Parser.parseNoSqlDeleteStatement(): Statement {
         val pos = currentPos()
         advance() // consume DELETE
+        if (check(RECORD)) {
+            advance()
+            val id = parseExpression()
+            expect(USING, "Expected USING after id in DELETE RECORD")
+            val store = parseReference()
+            val version = if (check(VERSION)) {
+                advance()
+                parseExpression()
+            } else null
+            return DeleteRecordStatement(id, store, version, pos)
+        }
         expect(FROM, "Expected FROM after DELETE")
         val collection = parseExpression()
         expect(WHERE, "Expected WHERE after collection in DELETE")

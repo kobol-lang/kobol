@@ -309,6 +309,74 @@ internal fun Parser.parseProseNumericOp(): Expression? {
 internal fun Parser.parsePrimary(): Expression {
         val p = currentPos()
 
+        if (check(IDENTIFIER) && peek().value == "SIGN" &&
+            peek(1).value.uppercase() == "DOCUMENT") {
+            advance()
+            advance()
+            val content = parseAddExpr()
+            if (!match(USING)) throw error("Expected USING after SIGN DOCUMENT value")
+            if (!match(KEY) && !matchKeywordValue("KEY")) throw error("Expected KEY after USING")
+            val keyName = parseAddExpr()
+            expectKeyword("PURPOSE", "Expected PURPOSE after signing key")
+            val purpose = parseExpression()
+            return CryptoSignExpr(false, content, null, keyName, purpose, p)
+        }
+        if (check(IDENTIFIER) && peek().value == "VERIFY" &&
+            peek(1).value.uppercase() == "DOCUMENT") {
+            advance()
+            advance()
+            val content = parseAddExpr()
+            expectKeyword("SIGNATURE", "Expected SIGNATURE after VERIFY DOCUMENT value")
+            val signature = parseAddExpr()
+            if (!match(USING)) throw error("Expected USING after signature")
+            if (!match(KEY) && !matchKeywordValue("KEY")) throw error("Expected KEY after USING")
+            val keyName = parseAddExpr()
+            expectKeyword("PURPOSE", "Expected PURPOSE after signing key")
+            val purpose = parseExpression()
+            return CryptoSignExpr(true, content, signature, keyName, purpose, p)
+        }
+
+        if (check(IDENTIFIER) && peek().value in setOf("ENCRYPT", "DECRYPT")) {
+            val decrypt = advance().value == "DECRYPT"
+            val value = parseAddExpr()
+            fun skipCryptoLayout() {
+                while (check(NEWLINE) || check(INDENT)) advance()
+            }
+            skipCryptoLayout()
+            if (!match(USING)) throw error("Expected USING after ${if (decrypt) "DECRYPT" else "ENCRYPT"} value")
+            if (!match(KEY) && !matchKeywordValue("KEY")) throw error("Expected KEY after USING")
+            val keyName = parseAddExpr()
+            skipCryptoLayout()
+            expectKeyword("MECHANISM", "Expected MECHANISM after key name")
+            val mechanismToken = expectIdent("Expected one of CLASSICAL, HYBRID-PQC, or PQC-ONLY")
+            val mechanism = when (mechanismToken.uppercase()) {
+                "CLASSICAL" -> CryptoMechanismSyntax.CLASSICAL
+                "HYBRID-PQC" -> CryptoMechanismSyntax.HYBRID_PQC
+                "PQC-ONLY" -> CryptoMechanismSyntax.PQC_ONLY
+                else -> throw error("Unknown crypto mechanism '$mechanismToken'; expected CLASSICAL, HYBRID-PQC, or PQC-ONLY")
+            }
+            val policy = if (matchKeywordValue("POLICY")) {
+                val policyToken = expectIdent("Expected crypto policy name")
+                when (policyToken.uppercase()) {
+                    "REQUIRE-CLASSICAL" -> CryptoPolicySyntax.REQUIRE_CLASSICAL
+                    "REQUIRE-HYBRID" -> CryptoPolicySyntax.REQUIRE_HYBRID
+                    "ALLOW-CLASSICAL-FALLBACK" -> CryptoPolicySyntax.ALLOW_CLASSICAL_FALLBACK
+                    "REQUIRE-PQC" -> CryptoPolicySyntax.REQUIRE_PQC
+                    else -> throw error("Unknown crypto policy '$policyToken'")
+                }
+            } else {
+                when (mechanism) {
+                    CryptoMechanismSyntax.CLASSICAL -> CryptoPolicySyntax.REQUIRE_CLASSICAL
+                    CryptoMechanismSyntax.HYBRID_PQC -> CryptoPolicySyntax.REQUIRE_HYBRID
+                    CryptoMechanismSyntax.PQC_ONLY -> CryptoPolicySyntax.REQUIRE_PQC
+                }
+            }
+            skipCryptoLayout()
+            expectKeyword("PURPOSE", "Expected PURPOSE after crypto mechanism")
+            val purpose = parseExpression()
+            return CryptoExpr(decrypt, value, keyName, mechanism, policy, purpose, p)
+        }
+
         // Prose string builtins (spec §11) — UPPERCASE x, SUBSTRING x FROM..FOR.., FIND..IN.., COMBINE a b
         parseProseStringOp()?.let { return it }
 

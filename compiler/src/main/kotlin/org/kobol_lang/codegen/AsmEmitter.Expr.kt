@@ -174,6 +174,57 @@ internal fun AsmEmitter.emitExpr(ctx: MethodContext, expr: Expression) {
 
             is CallExpr -> emitCallExpr(ctx, expr)
 
+            is CryptoExpr -> {
+                val bytes = inferExprType(expr.value) is KobolType.BytesType
+                mv.visitFieldInsn(
+                    GETSTATIC,
+                    "org/kobol_lang/crypto/CryptoMechanism",
+                    expr.mechanism.runtimeName,
+                    "Lorg/kobol_lang/crypto/CryptoMechanism;",
+                )
+                mv.visitFieldInsn(
+                    GETSTATIC,
+                    "org/kobol_lang/crypto/CryptoPolicy",
+                    expr.policy.runtimeName,
+                    "Lorg/kobol_lang/crypto/CryptoPolicy;",
+                )
+                emitExpr(ctx, expr.keyName)
+                emitExpr(ctx, expr.value)
+                emitExpr(ctx, expr.purpose)
+                mv.visitMethodInsn(
+                    INVOKESTATIC,
+                    "org/kobol_lang/crypto/KobolCryptoRuntime",
+                    if (expr.decrypt) {
+                        if (bytes) "openBytes" else "open"
+                    } else {
+                        if (bytes) "protectBytes" else "protect"
+                    },
+                    "(Lorg/kobol_lang/crypto/CryptoMechanism;" +
+                        "Lorg/kobol_lang/crypto/CryptoPolicy;" +
+                        "Ljava/lang/String;${if (bytes) "[B" else "Ljava/lang/String;"}Ljava/lang/String;)" +
+                        if (bytes) "[B" else "Ljava/lang/String;",
+                    false,
+                )
+            }
+
+            is CryptoSignExpr -> {
+                emitExpr(ctx, expr.keyName)
+                emitExpr(ctx, expr.content)
+                expr.signature?.let { emitExpr(ctx, it) }
+                emitExpr(ctx, expr.purpose)
+                mv.visitMethodInsn(
+                    INVOKESTATIC,
+                    "org/kobol_lang/crypto/KobolSigningRuntime",
+                    if (expr.verify) "verify" else "sign",
+                    if (expr.verify) {
+                        "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z"
+                    } else {
+                        "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"
+                    },
+                    false,
+                )
+            }
+
             is NamedArgument -> emitExpr(ctx, expr.value)
 
             is PipelineExpr -> emitPipeline(ctx, expr)
@@ -452,8 +503,8 @@ internal fun AsmEmitter.emitUserProcCallExpr(ctx: MethodContext, name: String,
         val mv      = ctx.mv
         val retType = sym.returnType ?: return
         val MOCK_REG = "org/kobol_lang/runtime/KobolMockRegistry"
-        val paramDescs = sym.params.joinToString("") { jvmDescriptor(it.type) }
-        val retDesc    = jvmDescriptor(retType)
+        val paramDescs = sym.params.joinToString("") { recDesc(ctx.owner, it.type) }
+        val retDesc    = recDesc(ctx.owner, retType)
         val labelReal  = Label(); val labelAfter = Label()
         // if (!KobolMockRegistry.isMocked(name)) goto real
         mv.visitLdcInsn(name)

@@ -43,6 +43,47 @@ internal fun AsmEmitter.emitGenerateOpenApi(
     emitStore(context, statement.giving)
 }
 
+internal fun AsmEmitter.emitRequireScope(
+    context: AsmEmitter.MethodContext,
+    statement: RequireScopeStatement,
+) {
+    emitExpr(context, statement.principal)
+    context.mv.visitTypeInsn(CHECKCAST, "org/kobol_lang/api/security/SecurityPrincipal")
+    context.mv.visitInsn(ICONST_1)
+    context.mv.visitTypeInsn(ANEWARRAY, "java/lang/String")
+    context.mv.visitInsn(DUP)
+    context.mv.visitInsn(ICONST_0)
+    emitExpr(context, statement.scope)
+    context.mv.visitTypeInsn(CHECKCAST, "java/lang/String")
+    context.mv.visitInsn(AASTORE)
+    context.mv.visitMethodInsn(
+        INVOKESTATIC,
+        "org/kobol_lang/api/security/ScopeGuard",
+        "requireAll",
+        "(Lorg/kobol_lang/api/security/SecurityPrincipal;[Ljava/lang/String;)V",
+        false,
+    )
+}
+
+internal fun AsmEmitter.emitCheckCors(
+    context: AsmEmitter.MethodContext,
+    statement: CheckCorsStatement,
+) {
+    emitExpr(context, statement.policy)
+    context.mv.visitTypeInsn(CHECKCAST, "org/kobol_lang/api/security/CorsPolicy")
+    emitExpr(context, statement.request)
+    context.mv.visitTypeInsn(CHECKCAST, "org/kobol_lang/api/security/CorsRequest")
+    context.mv.visitMethodInsn(
+        INVOKEVIRTUAL,
+        "org/kobol_lang/api/security/CorsPolicy",
+        "evaluate",
+        "(Lorg/kobol_lang/api/security/CorsRequest;)" +
+            "Lorg/kobol_lang/api/security/CorsDecision;",
+        false,
+    )
+    emitStore(context, statement.giving)
+}
+
 internal fun AsmEmitter.emitResilienceBlock(
     context: AsmEmitter.MethodContext,
     statement: ResilienceBlockStatement,
@@ -64,22 +105,34 @@ internal fun AsmEmitter.emitResilienceBlock(
     context.mv.visitLdcInsn(statement.name)
     if (statement.policy != null) {
         emitExpr(context, statement.policy)
-        val policyOwner = if (statement.kind == ResilienceKind.RETRY)
-            "org/kobol_lang/resilience/RetryPolicy"
-        else
-            "org/kobol_lang/resilience/TimeoutPolicy"
+        val policyOwner = resiliencePolicyOwner(statement.kind)
         context.mv.visitTypeInsn(CHECKCAST, policyOwner)
     } else {
-        val policyOwner = if (statement.kind == ResilienceKind.RETRY)
-            "org/kobol_lang/resilience/RetryPolicy"
-        else
-            "org/kobol_lang/resilience/TimeoutPolicy"
+        val policyOwner = resiliencePolicyOwner(statement.kind)
         context.mv.visitMethodInsn(
             INVOKESTATIC,
             policyOwner,
             "ofDefaults",
             "()L$policyOwner;",
             false,
+        )
+    }
+    val resource = when (statement.kind) {
+        ResilienceKind.RETRY, ResilienceKind.TIMEOUT -> null
+        ResilienceKind.BULKHEAD -> "org/kobol_lang/resilience/Bulkhead"
+        ResilienceKind.CIRCUIT_BREAKER -> "org/kobol_lang/resilience/CircuitBreaker"
+    }
+    if (resource != null) {
+        val factoryMethod = if (statement.kind == ResilienceKind.BULKHEAD)
+            "bulkhead"
+        else
+            "circuitBreaker"
+        context.mv.visitMethodInsn(
+            INVOKEINTERFACE,
+            "org/kobol_lang/resilience/Resilience",
+            factoryMethod,
+            "(Ljava/lang/String;L${resiliencePolicyOwner(statement.kind)};)L$resource;",
+            true,
         )
     }
     context.mv.visitInvokeDynamicInsn(
@@ -96,20 +149,33 @@ internal fun AsmEmitter.emitResilienceBlock(
         ),
         Type.getType("()Ljava/lang/Object;"),
     )
-    val method = if (statement.kind == ResilienceKind.RETRY) "retry" else "timeout"
-    val policyOwner = if (statement.kind == ResilienceKind.RETRY)
-        "org/kobol_lang/resilience/RetryPolicy"
-    else
-        "org/kobol_lang/resilience/TimeoutPolicy"
-    context.mv.visitMethodInsn(
-        INVOKEINTERFACE,
-        "org/kobol_lang/resilience/Resilience",
-        method,
-        "(Ljava/lang/String;L$policyOwner;" +
-            "Lorg/kobol_lang/resilience/ResilientCall;)Ljava/lang/Object;",
-        true,
-    )
+    if (resource != null) {
+        context.mv.visitMethodInsn(
+            INVOKEINTERFACE,
+            resource,
+            "execute",
+            "(Lorg/kobol_lang/resilience/ResilientCall;)Ljava/lang/Object;",
+            true,
+        )
+    } else {
+        val method = if (statement.kind == ResilienceKind.RETRY) "retry" else "timeout"
+        context.mv.visitMethodInsn(
+            INVOKEINTERFACE,
+            "org/kobol_lang/resilience/Resilience",
+            method,
+            "(Ljava/lang/String;L${resiliencePolicyOwner(statement.kind)};" +
+                "Lorg/kobol_lang/resilience/ResilientCall;)Ljava/lang/Object;",
+            true,
+        )
+    }
     context.mv.visitInsn(POP)
+}
+
+private fun resiliencePolicyOwner(kind: ResilienceKind): String = when (kind) {
+    ResilienceKind.RETRY -> "org/kobol_lang/resilience/RetryPolicy"
+    ResilienceKind.TIMEOUT -> "org/kobol_lang/resilience/TimeoutPolicy"
+    ResilienceKind.BULKHEAD -> "org/kobol_lang/resilience/BulkheadPolicy"
+    ResilienceKind.CIRCUIT_BREAKER -> "org/kobol_lang/resilience/CircuitBreakerPolicy"
 }
 
 internal fun AsmEmitter.emitSyntheticResilienceMethod(

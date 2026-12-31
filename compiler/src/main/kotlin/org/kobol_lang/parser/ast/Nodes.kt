@@ -77,7 +77,11 @@ sealed class TypeSpec {
         val encryptedAlg: String? = null,
         /** §19.3 key-source variable name for field-level encryption. */
         val encryptKey: String? = null,
+        val encryptedMechanism: String? = null,
+        val encryptionPolicy: String? = null,
+        val encryptionPurpose: Expression? = null,
     ) : TypeSpec()
+    data class BytesType(val pos: SourcePosition) : TypeSpec()
     data class BooleanType(val pos: SourcePosition) : TypeSpec()
     data class DateType(val pos: SourcePosition) : TypeSpec()
     data class TimeType(val pos: SourcePosition) : TypeSpec()
@@ -683,6 +687,17 @@ data class RespondStatement(
     override val pos: SourcePosition,
 ) : Statement()
 
+data class CryptoFileStatement(
+    val decrypt: Boolean,
+    val inputPath: Expression,
+    val outputPath: Expression,
+    val keyName: Expression,
+    val mechanism: CryptoMechanismSyntax,
+    val policy: CryptoPolicySyntax,
+    val purpose: Expression,
+    override val pos: SourcePosition,
+) : Statement()
+
 
 /**
  * Inline local variable declaration inside a procedure body (ergonomics §17.3).
@@ -801,6 +816,38 @@ data class CallExpr(
     val args: List<Expression>,
     override val pos: SourcePosition,
 ) : Expression()
+
+data class CryptoExpr(
+    val decrypt: Boolean,
+    val value: Expression,
+    val keyName: Expression,
+    val mechanism: CryptoMechanismSyntax,
+    val policy: CryptoPolicySyntax,
+    val purpose: Expression,
+    override val pos: SourcePosition,
+) : Expression()
+
+data class CryptoSignExpr(
+    val verify: Boolean,
+    val content: Expression,
+    val signature: Expression?,
+    val keyName: Expression,
+    val purpose: Expression,
+    override val pos: SourcePosition,
+) : Expression()
+
+enum class CryptoMechanismSyntax(val runtimeName: String) {
+    CLASSICAL("CLASSICAL"),
+    HYBRID_PQC("HYBRID_PQC"),
+    PQC_ONLY("PQC_ONLY"),
+}
+
+enum class CryptoPolicySyntax(val runtimeName: String) {
+    REQUIRE_CLASSICAL("REQUIRE_CLASSICAL"),
+    REQUIRE_HYBRID("REQUIRE_HYBRID"),
+    ALLOW_CLASSICAL_FALLBACK("ALLOW_CLASSICAL_FALLBACK"),
+    REQUIRE_PQC("REQUIRE_PQC"),
+}
 
 /**
  * A named argument in a PERFORM / DO call (ergonomics §17.12).
@@ -1068,6 +1115,30 @@ data class NoSqlCountStatement(
     val collection: Expression,
     val filter: Expression?,
     val giving: Reference,
+    override val pos: SourcePosition,
+) : Statement()
+
+/** SAVE RECORD record USING store [GIVING saved] */
+data class SaveRecordStatement(
+    val record: Reference,
+    val store: Reference,
+    val giving: Reference?,
+    override val pos: SourcePosition,
+) : Statement()
+
+/** FIND RECORD id USING store GIVING optional */
+data class FindRecordStatement(
+    val id: Expression,
+    val store: Reference,
+    val giving: Reference,
+    override val pos: SourcePosition,
+) : Statement()
+
+/** DELETE RECORD id USING store [VERSION expected-version] */
+data class DeleteRecordStatement(
+    val id: Expression,
+    val store: Reference,
+    val version: Expression?,
     override val pos: SourcePosition,
 ) : Statement()
 

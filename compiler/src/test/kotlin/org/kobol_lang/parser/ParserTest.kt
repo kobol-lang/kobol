@@ -1384,6 +1384,12 @@ class ParserTest {
               WITH TIMEOUT "payment.process" USING resilience POLICY timeout-policy:
                 DISPLAY "working"
               END-TIMEOUT
+              WITH BULKHEAD "payment.capacity" USING resilience POLICY bulkhead-policy:
+                DISPLAY "bounded"
+              END-BULKHEAD
+              WITH CIRCUIT BREAKER "payment.remote" USING resilience POLICY breaker-policy:
+                DISPLAY "guarded"
+              END-CIRCUIT
             END-PROCEDURE
         """.trimIndent())
 
@@ -1396,6 +1402,35 @@ class ParserTest {
         val timeout = assertIs<ResilienceBlockStatement>(p.procedures.single().body[3])
         assertEquals(ResilienceKind.TIMEOUT, timeout.kind)
         assertEquals(listOf("TIMEOUT-POLICY"), (timeout.policy as Reference).parts)
+        val bulkhead = assertIs<ResilienceBlockStatement>(p.procedures.single().body[4])
+        assertEquals(ResilienceKind.BULKHEAD, bulkhead.kind)
+        assertEquals(listOf("BULKHEAD-POLICY"), (bulkhead.policy as Reference).parts)
+        val circuit = assertIs<ResilienceBlockStatement>(p.procedures.single().body[5])
+        assertEquals(ResilienceKind.CIRCUIT_BREAKER, circuit.kind)
+        assertEquals(listOf("BREAKER-POLICY"), (circuit.policy as Reference).parts)
+    }
+
+    @Test fun `stateful resilience blocks require policy`() {
+        assertThrows<ParseException> {
+            parse("""
+                PROGRAM T
+                PROCEDURE Main:
+                  WITH BULKHEAD "bounded" USING resilience:
+                    DISPLAY "no policy"
+                  END-BULKHEAD
+                END-PROCEDURE
+            """.trimIndent())
+        }
+        assertThrows<ParseException> {
+            parse("""
+                PROGRAM T
+                PROCEDURE Main:
+                  WITH CIRCUIT BREAKER "guarded" USING resilience:
+                    DISPLAY "no policy"
+                  END-CIRCUIT
+                END-PROCEDURE
+            """.trimIndent())
+        }
     }
 
     // -------------------------------------------------------------------------

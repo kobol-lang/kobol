@@ -234,7 +234,7 @@ class Parser(
             REPEAT     -> parseRepeatStatement()
             OPEN       -> parseOpenStatement()
             READ       -> parseReadStatement()
-            WRITE      -> parseWriteStatement()
+            WRITE      -> if (peek(1).value == "AUDIT") parseWriteAuditStatement() else parseWriteStatement()
             CLOSE      -> parseCloseStatement()
             TRY        -> parseTryStatement()
             RAISE      -> parseRaiseStatement()
@@ -283,6 +283,14 @@ class Parser(
                 "REJECT" -> parseRejectMessageStatement()
                 "AUTHENTICATE" -> parseAuthenticateTokenStatement()
                 "GENERATE" -> parseGenerateOpenApiStatement()
+                "REQUIRE" -> parseRequireScopeStatement()
+                "CHECK" -> when (peek(1).value) {
+                    "CORS" -> parseCheckCorsStatement()
+                    "HEALTH" -> parseCheckHealthStatement()
+                    else -> null
+                }
+                "ENCRYPT" -> parseCryptoFileStatement(false)
+                "DECRYPT" -> parseCryptoFileStatement(true)
                 else -> null
             }
             else -> null

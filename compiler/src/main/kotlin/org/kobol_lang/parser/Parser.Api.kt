@@ -27,3 +27,23 @@ internal fun Parser.parseGenerateOpenApiStatement(): GenerateOpenApiStatement {
     expect(GIVING, "Expected GIVING after generator")
     return GenerateOpenApiStatement(metadata, catalog, generator, parseReference(), pos)
 }
+
+internal fun Parser.parseRequireScopeStatement(): RequireScopeStatement {
+    val pos = currentPos()
+    expectKeyword("REQUIRE", "Expected REQUIRE")
+    expectKeyword("SCOPE", "Expected SCOPE after REQUIRE")
+    val scope = parseExpression()
+    expect(USING, "Expected USING after required scope")
+    return RequireScopeStatement(scope, parseExpression(), pos)
+}
+
+internal fun Parser.parseCheckCorsStatement(): CheckCorsStatement {
+    val pos = currentPos()
+    expectKeyword("CHECK", "Expected CHECK")
+    expectKeyword("CORS", "Expected CORS after CHECK")
+    val request = parseExpression()
+    expect(USING, "Expected USING after CORS request")
+    val policy = parseExpression()
+    expect(GIVING, "Expected GIVING after CORS policy")
+    return CheckCorsStatement(request, policy, parseReference(), pos)
+}

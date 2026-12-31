@@ -58,6 +58,41 @@ internal fun checkRecordMetric(
     }
 }
 
+internal fun checkHealth(
+    statement: CheckHealthStatement,
+    checkExpression: (Expression) -> KobolType,
+    resolveReference: (Reference) -> KobolType,
+    isRegistry: (KobolType) -> Boolean,
+    isReport: (KobolType) -> Boolean,
+    error: (String, String, SourcePosition) -> Unit,
+) {
+    val registry = checkExpression(statement.registry)
+    if (registry != KobolType.UnknownType && !isRegistry(registry)) {
+        error("E365", "Expected HealthRegistry, got $registry", statement.registry.pos)
+    }
+    val target = resolveReference(statement.giving)
+    if (target != KobolType.UnknownType && !isReport(target)) {
+        error("E366", "CHECK HEALTH GIVING target must be HealthReport", statement.giving.pos)
+    }
+}
+
+internal fun checkWriteAudit(
+    statement: WriteAuditStatement,
+    checkExpression: (Expression) -> KobolType,
+    isEvent: (KobolType) -> Boolean,
+    isSink: (KobolType) -> Boolean,
+    error: (String, String, SourcePosition) -> Unit,
+) {
+    val event = checkExpression(statement.event)
+    if (event != KobolType.UnknownType && !isEvent(event)) {
+        error("E367", "Expected AuditEvent, got $event", statement.event.pos)
+    }
+    val sink = checkExpression(statement.sink)
+    if (sink != KobolType.UnknownType && !isSink(sink)) {
+        error("E368", "Expected AuditSink, got $sink", statement.sink.pos)
+    }
+}
+
 private fun containsTerminalExit(statement: Statement): Boolean = when (statement) {
     is ReturnStatement,
     is RaiseStatement,

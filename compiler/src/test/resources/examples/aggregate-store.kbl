@@ -1,0 +1,20 @@
+PROGRAM AggregateStoreExample
+IMPORT com.example.persistence.AccountStore
+
+RECORD Account:
+  id : INTEGER
+  name : TEXT
+  version : INTEGER
+END-RECORD
+
+DATA:
+  store : AccountStore = NEW AccountStore
+  acct : Account
+
+PROCEDURE Main:
+  MOVE 42 TO acct.id
+  MOVE "Ada" TO acct.name
+  SAVE RECORD acct USING store GIVING saved-account
+  FIND RECORD 42 USING store GIVING optional-account
+  DELETE RECORD 42 USING store VERSION 3
+END-PROCEDURE

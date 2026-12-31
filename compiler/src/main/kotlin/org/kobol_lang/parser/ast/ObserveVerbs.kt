@@ -16,3 +16,15 @@ data class RecordMetricStatement(
     val description: Expression,
     override val pos: SourcePosition,
 ) : Statement()
+
+data class CheckHealthStatement(
+    val registry: Expression,
+    val giving: Reference,
+    override val pos: SourcePosition,
+) : Statement()
+
+data class WriteAuditStatement(
+    val event: Expression,
+    val sink: Expression,
+    override val pos: SourcePosition,
+) : Statement()

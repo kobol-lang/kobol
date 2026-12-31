@@ -345,6 +345,31 @@ class TypeCheckerTest {
         )
     }
 
+    @Test fun `stateful resilience blocks validate contracts and lexical control`() {
+        val checker = expectErrors(
+            """
+                PROGRAM T
+                DATA:
+                  runtime : TEXT = ""
+                  policy : TEXT = ""
+                PROCEDURE Main:
+                  WITH BULKHEAD "orders" USING runtime POLICY policy:
+                    RETURN
+                  END-BULKHEAD
+                  WITH CIRCUIT BREAKER "payments" USING runtime POLICY policy:
+                    DISPLAY "guarded"
+                  END-CIRCUIT
+                END-PROCEDURE
+            """.trimIndent(),
+            "E350",
+            "E351",
+            "E352",
+        )
+        val messages = checker.diagnostics.errors.joinToString("\n") { it.message }
+        assertTrue(messages.contains("BulkheadPolicy"), messages)
+        assertTrue(messages.contains("CircuitBreakerPolicy"), messages)
+    }
+
     @Test fun `durable workflow validates initial step`() {
         expectErrors(
             """
@@ -1498,5 +1523,65 @@ class TypeCheckerTest {
             "W237" in tc.diagnostics.warnings.map { it.code },
             "a non-null Kotlin property must NOT warn W237",
         )
+    }
+
+    @Test fun `hybrid PQC crypto expression type checks`() {
+        expectClean("""
+            PROGRAM T
+            DATA:
+              key-name : TEXT
+              purpose  : TEXT
+              plain    : TEXT
+            PROCEDURE Main:
+              LET envelope = ENCRYPT plain USING KEY key-name MECHANISM HYBRID-PQC POLICY REQUIRE-HYBRID PURPOSE purpose
+              LET opened = DECRYPT envelope USING KEY key-name MECHANISM HYBRID-PQC PURPOSE purpose
+              LET classical = ENCRYPT plain USING KEY key-name MECHANISM CLASSICAL POLICY REQUIRE-CLASSICAL PURPOSE purpose
+              LET pqc-only = ENCRYPT plain USING KEY key-name MECHANISM PQC-ONLY POLICY REQUIRE-PQC PURPOSE purpose
+              LET signature = SIGN DOCUMENT plain USING KEY "signing-key" PURPOSE purpose
+              LET valid = VERIFY DOCUMENT plain SIGNATURE signature USING KEY "signing-key" PURPOSE purpose
+            END-PROCEDURE
+        """.trimIndent())
+    }
+
+    @Test fun `reserved and incompatible crypto selections are errors`() {
+        expectErrors("""
+            PROGRAM T
+            DATA:
+              key-name : TEXT
+              purpose  : TEXT
+              plain    : TEXT
+            PROCEDURE Main:
+              LET incompatible = ENCRYPT plain USING KEY key-name MECHANISM HYBRID-PQC POLICY REQUIRE-PQC PURPOSE purpose
+            END-PROCEDURE
+        """.trimIndent(), "E293", "E294")
+    }
+
+    @Test fun `crypto supports bytes and files`() {
+        expectClean("""
+            PROGRAM T
+            DATA:
+              key-name : TEXT
+              purpose  : TEXT
+              plain    : BYTES
+              input-path  : TEXT
+              output-path : TEXT
+            PROCEDURE Main:
+              LET envelope = ENCRYPT plain USING KEY key-name MECHANISM HYBRID-PQC PURPOSE purpose
+              LET opened = DECRYPT envelope USING KEY key-name MECHANISM HYBRID-PQC PURPOSE purpose
+              ENCRYPT FILE input-path USING KEY key-name MECHANISM HYBRID-PQC PURPOSE purpose TO output-path
+            END-PROCEDURE
+        """.trimIndent())
+    }
+
+    @Test fun `hybrid encrypted field declaration is standardized`() {
+        expectClean("""
+            PROGRAM T
+            DATA:
+              pan : TEXT(19) SENSITIVE ENCRYPTED USING MECHANISM HYBRID-PQC POLICY REQUIRE-HYBRID KEY "payments-pan-key" PURPOSE "payment:pan"
+              legacy : TEXT SENSITIVE ENCRYPTED USING MECHANISM CLASSICAL POLICY REQUIRE-CLASSICAL KEY "legacy-key" PURPOSE "legacy:value"
+            PROCEDURE Main:
+              DISPLAY pan
+            END-PROCEDURE
+        """.trimIndent())
     }
 }

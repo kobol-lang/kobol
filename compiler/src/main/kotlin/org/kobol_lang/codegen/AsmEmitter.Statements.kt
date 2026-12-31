@@ -314,7 +314,7 @@ internal fun AsmEmitter.emitPerform(ctx: MethodContext, stmt: PerformStatement) 
                 ?: error("Module '${mod.moduleName}' has no exported procedure '${stmt.procedureName}'")
             val targetClass = mod.jvmClassName
             val methodName  = javaIdent(stmt.procedureName)
-            val paramDescs  = proc.params.joinToString("") { jvmDescriptor(it.type) }
+            val paramDescs  = proc.params.joinToString("") { recDesc(targetClass, it.type) }
             // An exported ASYNC proc's JVM entry returns CompletableFuture (see emitAsyncProcedure),
             // NOT its declared inner type — mirror the local async PERFORM path. The declared
             // returnType descriptor would link to a method that does not exist (F9 landmine).
@@ -327,7 +327,7 @@ internal fun AsmEmitter.emitPerform(ctx: MethodContext, stmt: PerformStatement) 
                 if (stmt.giving != null) emitStore(ctx, stmt.giving) else mv.visitInsn(POP)
                 return
             }
-            val retDesc     = proc.returnType?.let { jvmDescriptor(it) } ?: "V"
+            val retDesc     = proc.returnType?.let { recDesc(targetClass, it) } ?: "V"
             emitProcArgs(ctx, stmt.args, proc.params)
             mv.visitMethodInsn(INVOKESTATIC, targetClass, methodName, "($paramDescs)$retDesc", false)
             if (proc.returnType != null) popValue(mv, proc.returnType)
@@ -335,7 +335,7 @@ internal fun AsmEmitter.emitPerform(ctx: MethodContext, stmt: PerformStatement) 
         }
 
         val sym = checker.symbols.resolve(stmt.procedureName) as? Symbol.ProcedureSymbol ?: return
-        val paramDescs = sym.params.joinToString("") { jvmDescriptor(it.type) }
+        val paramDescs = sym.params.joinToString("") { recDesc(ctx.owner, it.type) }
 
         // ASYNC PROCEDURE: call returns CompletableFuture; store into GIVING if provided
         if (sym.isAsync) {
@@ -347,7 +347,7 @@ internal fun AsmEmitter.emitPerform(ctx: MethodContext, stmt: PerformStatement) 
             return
         }
 
-        val retDesc    = sym.returnType?.let { jvmDescriptor(it) } ?: "V"
+        val retDesc    = sym.returnType?.let { recDesc(ctx.owner, it) } ?: "V"
         // For RETURNING procedures: if mocked, skip the real call and discard mock value
         // (capture via COMPUTE Proc() in expression context — see emitUserProcCallExpr)
         if (sym.returnType != null) {

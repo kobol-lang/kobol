@@ -330,6 +330,8 @@ class Repl {
         is RecordLiteralExpr -> "${expr.typeName}{...}"
         is NewExpr           -> "NEW ${expr.owner}(${expr.args.size} arg(s))"
         is CallExpr          -> "CALL ${expr.method}(${expr.args.size} arg(s))"
+        is CryptoExpr        -> "${if (expr.decrypt) "DECRYPT" else "ENCRYPT"} ${expr.mechanism.runtimeName}"
+        is CryptoSignExpr    -> "${if (expr.verify) "VERIFY" else "SIGN"} DOCUMENT"
         is NamedArgument     -> "${expr.paramName}: ${exprSummary(expr.value)}"
         is PipelineExpr      -> "${exprSummary(expr.source)} |> ${expr.stages.size} stage(s)"
         is IndexExpr         -> "${exprSummary(expr.target)}[${exprSummary(expr.index)}]"

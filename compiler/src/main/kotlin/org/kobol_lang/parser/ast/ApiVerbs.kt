@@ -17,7 +17,20 @@ data class GenerateOpenApiStatement(
     override val pos: SourcePosition,
 ) : Statement()
 
-enum class ResilienceKind { RETRY, TIMEOUT }
+data class RequireScopeStatement(
+    val scope: Expression,
+    val principal: Expression,
+    override val pos: SourcePosition,
+) : Statement()
+
+data class CheckCorsStatement(
+    val request: Expression,
+    val policy: Expression,
+    val giving: Reference,
+    override val pos: SourcePosition,
+) : Statement()
+
+enum class ResilienceKind { RETRY, TIMEOUT, BULKHEAD, CIRCUIT_BREAKER }
 
 data class ResilienceBlockStatement(
     val kind: ResilienceKind,

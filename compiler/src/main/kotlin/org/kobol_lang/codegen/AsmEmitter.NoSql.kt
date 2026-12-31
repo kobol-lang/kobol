@@ -83,6 +83,76 @@ internal fun AsmEmitter.emitNoSqlCount(ctx: MethodContext, stmt: NoSqlCountState
         emitStore(ctx, stmt.giving)
     }
 
+internal fun AsmEmitter.emitSaveRecord(ctx: MethodContext, stmt: SaveRecordStatement) {
+        val mv = ctx.mv
+        val recordType = inferExprType(stmt.record)
+        stmt.giving?.let { prepareRecordResultLocal(ctx, it, recordType) }
+        loadRef(ctx, stmt.store)
+        mv.visitTypeInsn(CHECKCAST, "org/kobol_lang/data/AggregateStore")
+        emitExpr(ctx, stmt.record)
+        snapshotIfRecord(ctx, recordType)
+        mv.visitMethodInsn(
+            INVOKEINTERFACE,
+            "org/kobol_lang/data/AggregateStore",
+            "save",
+            "(Ljava/lang/Object;)Ljava/lang/Object;",
+            true,
+        )
+        if (stmt.giving != null) {
+            castFromObject(mv, recordType, ctx.owner)
+            emitStore(ctx, stmt.giving)
+        } else {
+            mv.visitInsn(POP)
+        }
+    }
+
+internal fun AsmEmitter.emitFindRecord(ctx: MethodContext, stmt: FindRecordStatement) {
+        val optionalType = KobolType.JavaObjectType("java.util.Optional")
+        prepareRecordResultLocal(ctx, stmt.giving, optionalType)
+        loadRef(ctx, stmt.store)
+        ctx.mv.visitTypeInsn(CHECKCAST, "org/kobol_lang/data/AggregateStore")
+        emitExprBoxed(ctx, stmt.id)
+        ctx.mv.visitMethodInsn(
+            INVOKEINTERFACE,
+            "org/kobol_lang/data/AggregateStore",
+            "find",
+            "(Ljava/lang/Object;)Ljava/util/Optional;",
+            true,
+        )
+        castFromObject(ctx.mv, optionalType)
+        emitStore(ctx, stmt.giving)
+    }
+
+internal fun AsmEmitter.emitDeleteRecord(ctx: MethodContext, stmt: DeleteRecordStatement) {
+        loadRef(ctx, stmt.store)
+        ctx.mv.visitTypeInsn(CHECKCAST, "org/kobol_lang/data/AggregateStore")
+        emitExprBoxed(ctx, stmt.id)
+        if (stmt.version != null) {
+            emitExpr(ctx, stmt.version)
+            if (inferExprType(stmt.version) is KobolType.SmallIntType) {
+                ctx.mv.visitInsn(I2L)
+            }
+        } else {
+            ctx.mv.visitLdcInsn(0L)
+        }
+        ctx.mv.visitMethodInsn(
+            INVOKEINTERFACE,
+            "org/kobol_lang/data/AggregateStore",
+            "delete",
+            "(Ljava/lang/Object;J)V",
+            true,
+        )
+    }
+
+private fun AsmEmitter.prepareRecordResultLocal(
+    ctx: MethodContext,
+    ref: Reference,
+    type: KobolType,
+) {
+        if (ref.parts.size != 1 || ctx.getLocal(ref.parts[0]) != null) return
+        if (checker.symbols.resolve(ref.parts[0]) == null) ctx.allocLocal(ref.parts[0], type)
+    }
+
     /**
      * Emit bytecode to produce a [org.bson.conversions.Bson] filter on the stack.
      * Null expr → pushes null (match-all).
