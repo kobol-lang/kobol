@@ -278,7 +278,7 @@ jobs:
             ```powershell
             choco install kobol
             ```
-            > `winget install kobol-lang.kobol` — coming soon.
+            > Winget publication is not currently available.
 
             **Docker**
             ```bash

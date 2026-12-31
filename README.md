@@ -25,14 +25,13 @@ infrastructure. It runs anywhere Java runs, so no specialized mainframe environm
 
 ## Why **Kobol**?
 
-COBOL processes an estimated $3 trillion in daily financial transactions. Its longevity is no
-accident — it encodes decades of hard-won business-logic wisdom, and the engineers who maintain it
-carry deep, genuinely valuable expertise. At the same time, teams starting *new* systems today face
-a few practical realities:
+COBOL's longevity is no accident. It encodes decades of hard-won business-logic
+wisdom, and the engineers who maintain it carry deep, genuinely valuable
+expertise. At the same time, teams starting *new* systems today face a few
+practical realities:
 
-- **New adoption is thin.** COBOL sits at rank 25 on TIOBE (~0.65%), and in the 2024 Stack Overflow
-  Developer Survey 26.2% of those already using it planned to continue. Greenfield projects rarely
-  begin in it.
+- **New adoption is limited.** Existing COBOL estates remain important, but
+  greenfield teams now compare a broad set of modern language ecosystems.
 - **Knowledge transfer is a growing concern.** Much of the deepest COBOL expertise rests with
   veteran engineers, many now approaching retirement, while comparatively few newcomers are learning
   the language — making succession planning genuinely hard.
@@ -121,7 +120,56 @@ DISPLAY "Hello, {name}!"
 
 ## Installation
 
-**From source** (works today — builds the native-feeling `kobol` CLI and adds it to your PATH):
+Kobol **0.1.7** is available now through Homebrew, Chocolatey, GitHub Releases,
+Docker, and Maven Central.
+
+**Homebrew (macOS and Linux)**
+
+```bash
+brew tap kobol-lang/tap
+brew install kobol
+kobol --version
+```
+
+**Chocolatey (Windows)**
+
+```powershell
+choco install kobol
+```
+
+The `winget/` source directory contains a package-manifest candidate, but it is
+not a currently published installation channel.
+
+**GitHub Releases**
+
+Download the archive for your platform from the
+[Kobol releases page](https://github.com/kobol-lang/kobol/releases), then put
+the `kobol` executable and its bundled `lib` directory in the same install
+location.
+
+**Docker**
+
+```bash
+docker pull ghcr.io/kobol-lang/kobol:0.1.7
+docker run --rm ghcr.io/kobol-lang/kobol:0.1.7 --version
+```
+
+**Maven Central**
+
+The compiler, runtime, and standard library are published at version `0.1.7`:
+
+```text
+org.kobol-lang:compiler:0.1.7
+org.kobol-lang:runtime:0.1.7
+org.kobol-lang:stdlib:0.1.7
+```
+
+> **Java runtime requirement:** the native `kobol` CLI does not require a JVM
+> to compile Kobol, but it starts Java 21 to execute compiled Kobol programs.
+> Keep a Java 21+ runtime available when using `kobol run` or running the
+> compiled output.
+
+**From source** (builds the `kobol` CLI and adds it to your PATH):
 
 ```bash
 ./gradlew :compiler:installLocal
@@ -129,19 +177,10 @@ DISPLAY "Hello, {name}!"
 kobol --version
 ```
 
-**From a published release** (native binary, no JVM required to run):
-
-```bash
-# macOS / Linux — Homebrew
-brew tap kobol-lang/tap
-brew install kobol
-
-# Windows — winget (coming soon)
-winget install kobol-lang.kobol
-```
-
-> **Note:** Homebrew is the first supported channel. The winget package is **coming soon**;
-> until then, install on Windows via [from source](#installation) above.
+The source `Formula/`, `chocolatey/`, and `winget/` directories contain package
+release definitions. Some checked-in files are release templates whose version,
+checksums, or URLs are stamped by release automation; they are not necessarily
+the exact files currently served by each package manager.
 
 ---
 

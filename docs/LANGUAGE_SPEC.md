@@ -3096,26 +3096,26 @@ chmod +x daily-report.kbl
 ### 29.5 Native Launcher Distribution
 
 The `kobol` binary is produced by **GraalVM Native Image**:
-- Startup: < 50 ms (no JVM warm-up)
 - No JDK required to run the **compiler** — only to run the compiled programs
-- Available via Homebrew, SDKMAN, Winget, GitHub Releases, and Docker
+- Available via Homebrew, Chocolatey, GitHub Releases, and Docker
 
 ```bash
-# macOS / Linux via Homebrew
-brew install kobol-lang/tap/kobol
+# macOS or Linux via Homebrew
+brew tap kobol-lang/tap
+brew install kobol
 
-# Any platform via SDKMAN
-sdk install kobol
-
-# Windows via Winget
-winget install kobol-lang.kobol
+# Windows via Chocolatey
+choco install kobol
 
 # Docker (no install)
-docker run --rm -v "$PWD":/app kobol/kobol run Main.kbl
+docker run --rm -v "$PWD":/app ghcr.io/kobol-lang/kobol:0.1.7 run Main.kbl
 ```
 
 The VS Code extension downloads a target-matched native binary or compiler JAR.
 It supports Kobol Java 21 and Kobol Compact Java 8 and 17.
+
+The `winget/` directory is a package submission candidate. Winget publication is
+not currently available.
 
 The fat-jar (`kobolc.jar`) remains available for CI environments without GraalVM:
 ```bash

@@ -8,8 +8,8 @@
 #     kobol-lang.kobol.installer.yaml    (installer)
 #     kobol-lang.kobol.locale.en-US.yaml (defaultLocale)
 #
-# Install:
-#   winget install kobol-lang.kobol
+# Submission candidate. Do not advertise installation until this manifest is
+# accepted and published in the winget default source.
 # =============================================================================
 PackageIdentifier: kobol-lang.kobol
 PackageVersion: 0.1.0
